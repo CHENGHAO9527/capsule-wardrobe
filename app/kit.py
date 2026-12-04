@@ -25,8 +25,12 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Optional
 
+from . import state
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "kit.json"
+_DEFAULT_CONFIG_PATH = CONFIG_PATH
+_STATE_KEY = "state:kit"
 
 
 def load() -> Optional[dict]:
@@ -35,10 +39,7 @@ def load() -> Optional[dict]:
     **任何失败都当作没开** —— 这个值挂在"打开首页"这条路径上，
     一个被改坏的 json 不该让首页打不开（同 `prefs.load` / `laundry.ids`）。
     """
-    try:
-        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    raw = state.get_json(_STATE_KEY, CONFIG_PATH, _DEFAULT_CONFIG_PATH, None)
     if not isinstance(raw, dict) or not raw.get("active"):
         return None
     ids: list[int] = []
@@ -148,7 +149,5 @@ def clear() -> None:
 
 
 def _write(payload: dict) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
     # 排序后再写：这个文件人眼要能直接看懂，也便于出问题时 diff。
-    CONFIG_PATH.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
+    state.set_json(_STATE_KEY, payload, CONFIG_PATH, _DEFAULT_CONFIG_PATH, indent=1)

@@ -36,12 +36,14 @@
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import hashlib
 import hmac
 import html
 import json
 import os
 from pathlib import Path
+import time
 from typing import Optional
 
 from fastapi import Request
@@ -61,10 +63,61 @@ _SALT = b"closet-gate-v1"
 _MAX_AGE = 400 * 24 * 3600          # 400 天 —— 手机上别老让你重新登
 _FAIL_DELAY = 0.6                   # 口令错时的刹车，压一下脚本穷举
 
+_RATE_WINDOW = 300                  # 5 分钟滑动窗口
+_RATE_MAX_PER_IP = 10               # 单 IP 窗口内最多失败 10 次
+_RATE_MAX_GLOBAL = 30               # 全局窗口内最多失败 30 次
+_FAIL_BY_IP: dict[str, deque[float]] = {}
+_FAIL_GLOBAL: deque[float] = deque()
+
 _OPEN_EXACT = {"/login", "/logout", "/api/ping"}
 _OPEN_PREFIX = ("/static/css/app.css", "/static/manifest.webmanifest", "/static/icon-")
 
 _cache: dict = {"mtime": None, "pw": None}
+
+
+def reset_rate_limit() -> None:
+    """清空内存中的登录失败限流计数（供单元测试隔离使用）。"""
+    _FAIL_BY_IP.clear()
+    _FAIL_GLOBAL.clear()
+
+
+def _client_ip(request: Request) -> str:
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if fwd:
+        return fwd
+    if request.client and request.client.host:
+        return str(request.client.host)
+    return "unknown"
+
+
+def _prune_failures(now: float, ip: str) -> None:
+    cutoff = now - _RATE_WINDOW
+    while _FAIL_GLOBAL and _FAIL_GLOBAL[0] <= cutoff:
+        _FAIL_GLOBAL.popleft()
+    q = _FAIL_BY_IP.get(ip)
+    if q is not None:
+        while q and q[0] <= cutoff:
+            q.popleft()
+        if not q:
+            _FAIL_BY_IP.pop(ip, None)
+
+
+def _rate_limited(now: float, ip: str) -> int:
+    """返回需要等待的秒数；0 表示未触发限流。"""
+    _prune_failures(now, ip)
+    q = _FAIL_BY_IP.get(ip)
+    if q is not None and len(q) >= _RATE_MAX_PER_IP:
+        return max(1, int(_RATE_WINDOW - (now - q[0])))
+    if len(_FAIL_GLOBAL) >= _RATE_MAX_GLOBAL:
+        return max(1, int(_RATE_WINDOW - (now - _FAIL_GLOBAL[0])))
+    return 0
+
+
+def _record_failure(now: float, ip: str) -> None:
+    _prune_failures(now, ip)
+    _FAIL_GLOBAL.append(now)
+    q = _FAIL_BY_IP.setdefault(ip, deque())
+    q.append(now)
 
 
 # ══════════════════════════════════════════════
@@ -273,13 +326,24 @@ def install(app) -> None:
                 return HTMLResponse(login_page(broken=True), status_code=200)
             fields = await _fields(request)
             nxt = _safe_next(str(fields.get("next") or ""))
+            ip = _client_ip(request)
+            now = time.monotonic()
+            retry_after = _rate_limited(now, ip)
+            if retry_after > 0:
+                return HTMLResponse(
+                    login_page(nxt, "尝试次数过多，请稍后再试"),
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                )
             supplied = str(fields.get("password") or "")
             if hmac.compare_digest(supplied, st["pw"]):
+                _FAIL_BY_IP.pop(ip, None)
                 resp = RedirectResponse(nxt, status_code=303)
                 resp.set_cookie(COOKIE_NAME, token(st["pw"]), max_age=_MAX_AGE,
                                 httponly=True, samesite="lax", path="/",
                                 secure=_is_https(request))
                 return resp
+            _record_failure(now, ip)
             await asyncio.sleep(_FAIL_DELAY)
             return HTMLResponse(login_page(nxt, "口令不对"), status_code=200)
 

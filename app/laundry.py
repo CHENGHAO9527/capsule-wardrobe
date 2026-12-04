@@ -20,25 +20,34 @@
 
 from __future__ import annotations
 
+from datetime import date
 import json
 from pathlib import Path
+from typing import Optional
+
+from . import prefs, state
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "laundry.json"
+_DEFAULT_CONFIG_PATH = CONFIG_PATH
+_STATE_KEY = "state:laundry"
 
 
-def ids() -> set[int]:
+def ids(today: Optional[str] = None) -> set[int]:
     """当前在洗衣篮里的单品 id。
 
+    烘干机模式下（`prefs.dryer_auto_clear()` 为 True），带日期戳的记录会在跨天后自动视为空集；
+    不带 `day` 字段的旧格式保持原样不误清。
     **任何失败都当作空集** —— 这个值挂在"打开首页"这条路径上，
     一个被改坏的 json 不该让首页打不开（同 `prefs.load`）。
     """
     out: set[int] = set()
-    try:
-        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return out
+    raw = state.get_json(_STATE_KEY, CONFIG_PATH, _DEFAULT_CONFIG_PATH, {})
     if not isinstance(raw, dict):
+        return out
+    day = raw.get("day")
+    cur_day = today or date.today().isoformat()
+    if isinstance(day, str) and day and day != cur_day and prefs.dryer_auto_clear():
         return out
     for v in raw.get("ids") or []:
         try:
@@ -68,9 +77,11 @@ def clear() -> set[int]:
 
 
 def _write(s: set[int]) -> set[int]:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    # 排序后再写：这个文件人眼要能直接看懂，也便于出问题时 diff。
-    CONFIG_PATH.write_text(
-        json.dumps({"ids": sorted(int(x) for x in s)}, ensure_ascii=False),
-        encoding="utf-8")
+    # 排序后再写，带上当天日期供烘干机跨天自动放回使用。
+    state.set_json(
+        _STATE_KEY,
+        {"day": date.today().isoformat(), "ids": sorted(int(x) for x in s)},
+        CONFIG_PATH,
+        _DEFAULT_CONFIG_PATH,
+    )
     return s

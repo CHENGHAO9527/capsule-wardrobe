@@ -70,11 +70,21 @@ def with_tags(items: list[dict], item_id: int, *keys: str) -> list[dict]:
     return out
 
 
-def main() -> None:
-    db.init_db()
-    conn = db.get_conn()
-    items = db.load_items(conn, "owned")
-    conn.close()
+def _fixture_items() -> list[dict]:
+    return [
+        {"id": 1, "name": "白短袖T恤", "slot": "L1", "category": "T恤", "collar": "圆领", "sleeve": "短袖", "length_band": "常规", "fit": "合身", "material": "棉", "pattern": "纯色", "color_hex": "#F5F5F2", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 2, "temp_min": 12, "temp_max": 34, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 2, "name": "实验长袖打底", "slot": "L1", "category": "薄针织", "collar": "圆领", "sleeve": "长袖", "length_band": "常规", "fit": "合身", "material": "棉", "pattern": "纯色", "color_hex": "#8A8A85", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 5, "temp_min": 5, "temp_max": 28, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 3, "name": "黑色亨利领长袖", "slot": "L1", "category": "T恤", "collar": "开领", "sleeve": "长袖", "length_band": "常规", "fit": "合身", "material": "棉", "pattern": "纯色", "color_hex": "#222222", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 5, "temp_min": 5, "temp_max": 28, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 4, "name": "深灰连帽卫衣", "slot": "L2", "category": "卫衣", "collar": "连帽", "sleeve": "长袖", "length_band": "常规", "fit": "宽松", "material": "棉", "pattern": "纯色", "color_hex": "#555555", "is_neutral": 1, "formality": 2, "thickness": 4, "warmth": 4, "temp_min": 5, "temp_max": 22, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 5, "name": "燕麦圆领毛衣", "slot": "L2", "category": "毛衣", "collar": "圆领", "sleeve": "长袖", "length_band": "常规", "fit": "宽松", "material": "羊毛", "pattern": "纯色", "color_hex": "#D9D2C5", "is_neutral": 1, "formality": 3, "thickness": 4, "warmth": 5, "temp_min": 0, "temp_max": 20, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 6, "name": "黑色皮质夹克", "slot": "L3", "category": "皮衣", "collar": "翻领", "sleeve": "长袖", "length_band": "常规", "fit": "宽松", "material": "皮", "pattern": "纯色", "color_hex": "#1E1E1E", "is_neutral": 1, "formality": 3, "thickness": 4, "warmth": 6, "temp_min": 0, "temp_max": 22, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 7, "name": "深灰西装裤", "slot": "L4", "category": "西裤", "collar": "", "sleeve": "", "length_band": "长", "fit": "合身", "material": "化纤", "pattern": "纯色", "color_hex": "#4A4D52", "is_neutral": 1, "formality": 3, "thickness": 3, "warmth": 0, "temp_min": 0, "temp_max": 32, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+        {"id": 8, "name": "米白运动鞋", "slot": "L5", "category": "运动鞋", "collar": "", "sleeve": "", "length_band": "", "fit": "合身", "material": "网布", "pattern": "纯色", "color_hex": "#EAE6DD", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 0, "temp_min": 0, "temp_max": 35, "tags": None, "status": "in_wardrobe", "stage": "owned"},
+    ]
+
+
+def main() -> int:
+    items = _fixture_items()
 
     print(LINE)
     print("① 解析：三种写法都要能读出同一个集合")
@@ -273,6 +283,7 @@ def main() -> None:
     else:
         print("全部通过。")
     print(LINE)
+    return 1 if FAIL else 0
 
 
 if __name__ == "__main__":
@@ -284,8 +295,10 @@ if __name__ == "__main__":
     if out_path:
         fh = open(out_path, "w", encoding="utf-8")
         sys.stdout = fh
+    exit_code = 1
     try:
-        main()
+        exit_code = main()
     finally:
         if out_path:
             fh.close()
+    sys.exit(exit_code)

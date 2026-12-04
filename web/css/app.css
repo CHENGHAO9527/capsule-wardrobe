@@ -35,154 +35,214 @@
    ══════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* ⚠️⚠️ 必须是 `light dark`，**绝对不能写 `only light`**（2026-09-27 更正）。
-
-     我上一轮写的是 `only light`，理由是"告诉浏览器本页只支持浅色"。
-     **那是反的**：声明"拒绝深色"恰恰是**触发浏览器强制暗化接管**的条件 ——
-     浏览器/系统的夜间模式（Chrome 的 Auto Dark、安卓 WebView 的 ForceDark、
-     Alook 这类 iOS 浏览器的夜间模式）发现页面"不肯适配深色"，就会自己动手
-     对整页做反色/压暗处理，**绕过全部 CSS**。结果就是用户实拍的
-     "整页黑、计划套装都看不到、按钮分不清"。
-     实测：这种处理会把底栏文字与背景的对比度从 15.6:1 压到 **1.01:1** —— 字彻底消失。
-
-     **正解是反过来**：声明页面自己支持深色（`light dark`）+ 真的写一套深色配色，
-     这些实现就会**跳过本页**，交由我们自己的配色渲染。
-     于是"深色模式"从"躲不掉的外来破坏"变成"我们完全控得住的一套设计"——
-     这也是用户要的"不用每次手动切夜间模式"：跟着系统自动切，且切换后每个颜色都可辨。
-     深色配色见文件下方 `@media (prefers-color-scheme: dark)`。 */
   color-scheme: light dark;
 
-  /* ── 纸与砂 ── */
-  --bg: #f4f0ea;             /* 页面底：暖米砂 */
-  --surface: #fffefc;        /* 卡片：微暖白，从砂底上"浮"起来 */
-  --surface2: #f1ece4;       /* 卡内嵌入块 */
-  --surface3: #e6dfd4;       /* 更深一层（轨道、占位） */
+  /* ── 明净画廊（Light Mode）：冷白纸感底 + 纯白卡 + 轻柔层次 ── */
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface2: #f3f5f8;
+  --surface3: #e6eaf1;
 
-  /* ── 墨：三级暖中性，不是冷灰 ── */
-  --text: #191714;
-  --text2: #6b6157;
-  /* ⚠️ 三级文字原来是最浅的 #9b9186，在纸感底 (#f4f0ea) 上只有 **3.0:1** ——
-     11px 的小字要 4.5:1 才达 AA，它连正常看都勉强。
-     被手机的「强制暗化」（浏览器/系统的夜间模式，见下）压过之后直接糊没：
-     用户实拍反馈「底栏的『计划』『套装』根本看不到、分不清哪些是按钮」。
-     → 收到 #7d7266（4.6:1）。**层次没丢**（text 15:1 / text2 6.2:1 / text3 4.6:1），
-     但它从"装饰性的浅灰"变成了"真的读得清的最弱一级"。 */
-  --text3: #7d7266;
+  /* ── 炭墨文字：三级高可读对比 ── */
+  --text: #0f172a;
+  --text2: #475569;
+  --text3: #64748b;
 
-  /* ── 线：暖灰细线。分区全靠它 ── */
-  --border: #e2dbd0;
-  /* ⚠️ 同理：这个颜色主要落在**按钮和输入框的边框**上，
-     它和纸底的对比度原来只有 **1.5:1** —— 等于"按钮没有边界"，
-     暗化之后更是完全分不出哪里能点。→ 收到 #bcaf9b（2.2:1）。 */
-  --border2: #bcaf9b;
+  /* ── 精致冷灰细线 ── */
+  --border: #e2e8f0;
+  --border2: #cbd5e1;
 
-  /* ── 唯一的行动色：墨黑 ──
-     选中态不用彩色，用砂色底 + 墨黑描边。 */
-  --accent: #191714;
-  --accent-press: #000000;
-  --accent-bg: #eee8de;
+  /* ── 主行动色：沉稳炭黑 ── */
+  --accent: #0f172a;
+  --accent-press: #1e293b;
+  --accent-bg: #eef2ff;
+  --on-accent: #ffffff;
 
-  /* ── 结论色（只用于表达"能不能穿"，不当按钮底色）──
-     --green/--red/--amber 这三个名字被 JS 内联引用着，不能改名。 */
-  --green: #55663f;          /* 橄榄绿，比上一版的 #1a7f4b 灰一档 */
-  --green-bg: #eef0e6;
-  --red: #a4563c;            /* 陶土红，比纯红温和，配暖底才不刺 */
-  --red-bg: #f7ebe5;
-  --amber: #8d6d29;          /* 赭黄 */
-  --amber-bg: #f7f0de;
+  /* ── 按钮与胶囊动作色 ── */
+  --btn-bg: #ffffff;
+  --btn-bg-hover: #f1f5f9;
+  --btn-text: #0f172a;
+  --btn-border: #cbd5e1;
 
-  /* 结论标签 / 危险按钮的**描边**。
-     它们原来是写死的十六进制（#c2cbae / #dcc0b5 / #ddcda0），
-     写死的颜色**不随主题走** —— 深色下这三个浅色框会亮得刺眼。抽成变量。 */
-  --green-border: #c2cbae;
-  --red-border: #dcc0b5;
-  --amber-border: #ddcda0;
+  --btn-danger-bg: #fff1f2;
+  --btn-danger-bg-hover: #ffe4e6;
+  --btn-danger-text: #be123c;
+  --btn-danger-border: #fda4af;
 
-  /* ── 几何：直角 ── */
-  --radius: 4px;
-  --radius-sm: 3px;
-  --radius-xs: 2px;
-  --pill: 2px;               /* 胶囊按钮在这个语言里不存在 */
+  --wash-bg: #edf1f7;
+  --wash-bg-hover: #e2e8f0;
+  --wash-text: #1e293b;
+  --wash-border: #cbd5e1;
 
-  /* ── 阴影：不用 ──
-     上一版"无边框 + 浅阴影"和注释是矛盾的（代码里其实有边框）。
-     精品店的层次是线和留白做出来的，阴影只留给真正浮起的层（toast）。 */
-  --shadow-1: none;
-  --shadow-2: none;
+  --dislike-bg: #fff1f2;
+  --dislike-bg-hover: #ffe4e6;
+  --dislike-text: #be123c;
+  --dislike-border: #fda4af;
+
+  --chip-bg: #ffffff;
+  --chip-text: #334155;
+  --input-bg: #ffffff;
+
+  /* ── 结论色（清透克制，只表状态）── */
+  --green: #15803d;
+  --green-bg: #ecfdf5;
+  --red: #be123c;
+  --red-bg: #fff1f2;
+  --amber: #b45309;
+  --amber-bg: #fffbeb;
+
+  --green-border: #a7f3d0;
+  --red-border: #fecdd3;
+  --amber-border: #fde68a;
+
+  /* ── 几何与轻阴影 ── */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+  --pill: 999px;
+
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, .04), 0 6px 20px rgba(15, 23, 42, .035);
+  --shadow-2: 0 10px 28px rgba(15, 23, 42, .10);
   --shadow-press: none;
 
   --ease: cubic-bezier(.32, .72, 0, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
 
   --blur: saturate(140%) blur(18px);
-  --glass: rgba(244, 240, 234, .88);
-  /* 覆盖式面板的遮罩（「改字段」掀出来的那张）。深色主题下有另一份，见下方。 */
-  --mask: rgba(24, 18, 12, .42);
+  --glass: rgba(245, 246, 248, .88);
+  --mask: rgba(15, 23, 42, .45);
 
-  /* 衬线：只有页面大标题和大数字能用。
-     Georgia 先命中（它的数字是 old-style，很"杂志"），中文落到宋体。 */
-  --serif: Georgia, "Songti SC", "Source Han Serif SC", "Noto Serif CJK SC",
-           SimSun, "Times New Roman", serif;
+  /* ── 现代无衬线标题体系 ── */
+  --serif: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+           "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
 }
 
-/* ══ 深色模式 ══
-   跟着手机系统的 `prefers-color-scheme: dark` 自动切 —— **用户不用手动改任何设置**。
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 
-   ⚠️ 这一版是**重做**的（2026-09-27）。旧版之所以被下线，不是因为"深色不好"，
-   而是因为**层次没拉开**：底 #141210 / 卡 #1e1a17 / 按钮框 #423b35，
-   互相只有 1.1:1 和 1.7:1 —— 等于"卡片没边、按钮没框"。
-   用户实拍反馈"整页全黑、分不清哪些是按钮"。**问题在对比度，不在深色本身。**
-
-   重做的三条规矩（每条都带实测对比度，都是对**页面底 #1a1917** 算的）：
-
-     1. **底不要死黑** —— 用暖深褐 #1a1917。纯黑配暖色会发灰，而且死黑没有层次。
-     2. **卡片必须"浮"得起来** —— 卡 #302c28 比底亮（1.27:1），再配一条 1.8:1 的细线。
-        深色下不靠阴影分层（阴影在深色里根本看不见），全靠**亮度差 + 线**。
-     3. **能点的东西必须有框** —— --border2 提到 #6b6157（2.9:1）。
-        旧版按钮框只有 1.7:1，那才是"看不出哪里能点"的真正原因。
-        这一条同时也修了浅色主题（那边从 1.5:1 提到 2.2:1）。
-
-   文字三级：15.5:1 / 6.6:1 / 5.1:1 —— 最弱的一级也过 AA（对比浅色主题的 15:1 / 6.2:1 / 4.6:1，
-   深色下整体再强一点，因为暗环境里人眼对小字更吃力）。 */
+/* ══ 深色模式：高对比浅色按钮 + 分层深灰底 ══ */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #1a1917;             /* 页面底：暖深褐（浅色文字在它上面 15.5:1） */
-    --surface: #302c28;        /* 卡片：比底亮一档（1.27:1） */
-    --surface2: #3a3531;       /* 卡内嵌入块 */
-    --surface3: #45403a;       /* 更深一层（轨道、占位） */
+  :root:not([data-theme="light"]) {
+    --bg: #0c0e14;
+    --surface: #1f2533;
+    --surface2: #272e3e;
+    --surface3: #333c50;
 
-    --text: #f5f0e8;           /* 15.5:1 */
-    --text2: #a89d91;          /*  6.6:1 */
-    --text3: #93887c;          /*  5.1:1 —— 小字也要达 AA */
+    --text: #f8fafc;
+    --text2: #cbd5e1;
+    --text3: #94a3b8;
 
-    --border: #4a443d;         /* 1.8:1 —— 卡片边界 */
-    --border2: #6b6157;        /* 2.9:1 —— 按钮/输入框的框，一眼看出"这里能点" */
+    --border: #323a4d;
+    --border2: #64748b;
 
-    /* 深色下"墨黑"反转成米白 —— 按钮仍是"最亮的那块" */
-    --accent: #f5f0e8;
-    --accent-press: #ffffff;
-    --accent-bg: #332e2a;
+    --accent: #ffffff;
+    --accent-press: #e2e8f0;
+    --accent-bg: #283248;
+    --on-accent: #0f172a;
 
-    /* 结论色在深底上要提亮，否则橄榄绿/陶土红会糊掉 */
-    --green: #a4b98a;
-    --green-bg: #242a1e;
-    --red: #dd8f72;
-    --red-bg: #2e211b;
-    --amber: #d9b972;
-    --amber-bg: #2b2517;
+    --btn-bg: #e2e8f0;
+    --btn-bg-hover: #f1f5f9;
+    --btn-text: #0f172a;
+    --btn-border: #cbd5e1;
 
-    /* 描边在深色下要反过来"比结论色更深"，浅框在深底上会刺眼 */
-    --green-border: #485236;
-    --red-border: #6b4030;
-    --amber-border: #5c4a26;
+    --btn-danger-bg: #ffe4e6;
+    --btn-danger-bg-hover: #fecdd3;
+    --btn-danger-text: #9f1239;
+    --btn-danger-border: #fda4af;
 
-    --glass: rgba(26, 25, 23, .86);
-    /* ⚠️ 遮罩必须**分主题**。浅色下 rgba(24,18,12,.42) 盖在纸底 #f4f0ea 上
-       一眼可见；同样这个值盖在深色底 #1a1917 上算出来是 (25,20,18) vs 底 (26,25,23)
-       —— **差 2%**，等于没盖：用户看不出页面"在下面"，以为顶栏那些还能点。
-       实测过（截图像素对比），不是推测。 */
-    --mask: rgba(0, 0, 0, .68);
+    --wash-bg: #e2e8f0;
+    --wash-bg-hover: #f8fafc;
+    --wash-text: #0f172a;
+    --wash-border: #f1f5f9;
+
+    --dislike-bg: #ffe4e6;
+    --dislike-bg-hover: #fecdd3;
+    --dislike-text: #9f1239;
+    --dislike-border: #fda4af;
+
+    --chip-bg: #2b3345;
+    --chip-text: #e2e8f0;
+    --input-bg: #151923;
+
+    --green: #4ade80;
+    --green-bg: #102a20;
+    --red: #fb7185;
+    --red-bg: #2f1620;
+    --amber: #fbbf24;
+    --amber-bg: #2c2212;
+
+    --green-border: #1f5c41;
+    --red-border: #7f2b42;
+    --amber-border: #6e5019;
+
+    --shadow-1: 0 2px 10px rgba(0, 0, 0, .28);
+    --shadow-2: 0 12px 30px rgba(0, 0, 0, .48);
+
+    --glass: rgba(12, 14, 20, .88);
+    --mask: rgba(0, 0, 0, .72);
   }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c0e14;
+  --surface: #1f2533;
+  --surface2: #272e3e;
+  --surface3: #333c50;
+
+  --text: #f8fafc;
+  --text2: #cbd5e1;
+  --text3: #94a3b8;
+
+  --border: #323a4d;
+  --border2: #64748b;
+
+  --accent: #ffffff;
+  --accent-press: #e2e8f0;
+  --accent-bg: #283248;
+  --on-accent: #0f172a;
+
+  --btn-bg: #e2e8f0;
+  --btn-bg-hover: #f1f5f9;
+  --btn-text: #0f172a;
+  --btn-border: #cbd5e1;
+
+  --btn-danger-bg: #ffe4e6;
+  --btn-danger-bg-hover: #fecdd3;
+  --btn-danger-text: #9f1239;
+  --btn-danger-border: #fda4af;
+
+  --wash-bg: #e2e8f0;
+  --wash-bg-hover: #f8fafc;
+  --wash-text: #0f172a;
+  --wash-border: #f1f5f9;
+
+  --dislike-bg: #ffe4e6;
+  --dislike-bg-hover: #fecdd3;
+  --dislike-text: #9f1239;
+  --dislike-border: #fda4af;
+
+  --chip-bg: #2b3345;
+  --chip-text: #e2e8f0;
+  --input-bg: #151923;
+
+  --green: #4ade80;
+  --green-bg: #102a20;
+  --red: #fb7185;
+  --red-bg: #2f1620;
+  --amber: #fbbf24;
+  --amber-bg: #2c2212;
+
+  --green-border: #1f5c41;
+  --red-border: #7f2b42;
+  --amber-border: #6e5019;
+
+  --shadow-1: 0 2px 10px rgba(0, 0, 0, .28);
+  --shadow-2: 0 12px 30px rgba(0, 0, 0, .48);
+
+  --glass: rgba(12, 14, 20, .88);
+  --mask: rgba(0, 0, 0, .72);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -202,7 +262,7 @@ body {
 a { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border2); }
 a:active { opacity: .55; }
 /* 卡片标题里的链接不要下划线，太吵 */
-.card h2 a, .btn, .tabs a, .cityhit, .gear { border-bottom: none; }
+.card h2 a, .btn, .tabs a, .cityhit, .gear, .theme-btn { border-bottom: none; }
 
 /* ── 顶栏 ──
    大标题用衬线（Georgia 的数字 + 宋体的中文），字距**放开**而不是收紧。
@@ -229,8 +289,8 @@ a:active { opacity: .55; }
   grid-row: 1; grid-column: 1;
   margin: 0;
   font-family: var(--serif);
-  font-size: 25px; font-weight: 400;
-  letter-spacing: .03em;
+  font-size: 24px; font-weight: 600;
+  letter-spacing: .01em;
   line-height: 1.25;
   white-space: nowrap;
 }
@@ -240,18 +300,29 @@ a:active { opacity: .55; }
   letter-spacing: .03em; line-height: 1.5; margin-top: 3px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.topbar .gear {
+.topbar-acts {
   grid-row: 1 / span 2; grid-column: 2;
-  font-size: 11.5px; letter-spacing: .08em;
-  /* 手机端实测 53×34：这是每页右上角唯一的入口，34 偏矮。撑到 40。 */
-  padding: 10px 14px;
-  border: 1px solid var(--border2); border-radius: var(--radius-xs);
-  color: var(--text2); background: transparent;
-  transition: background .2s var(--ease), color .2s var(--ease);
+  display: flex; align-items: center; gap: 8px;
 }
-.topbar .gear:active { background: var(--accent-bg); color: var(--text); }
+.topbar .gear,
+.topbar .theme-btn {
+  appearance: none; font: inherit; cursor: pointer;
+  font-size: 12px; font-weight: 500; letter-spacing: .04em;
+  min-height: 36px; padding: 0 13px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  color: var(--btn-text); background: var(--btn-bg);
+  white-space: nowrap;
+  transition: background .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease);
+}
+.topbar > .gear { grid-row: 1 / span 2; grid-column: 2; }
+.topbar .gear:hover,
+.topbar .theme-btn:hover { background: var(--btn-bg-hover); }
+.topbar .gear:active,
+.topbar .theme-btn:active { transform: scale(.97); }
+.topbar .theme-btn svg { width: 14px; height: 14px; flex: none; }
 
-.wrap { padding: 16px 14px 8px; max-width: 780px; margin: 0 auto; }
+.wrap { padding: 16px 14px 8px; max-width: 860px; margin: 0 auto; }
 
 /* ── 卡片 ──
    1px 暖灰细线，**无阴影**。标题下压一条细线 —— 这一条是"编排感"的主要来源：
@@ -260,6 +331,7 @@ a:active { opacity: .55; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
   padding: 16px 16px 18px;
   margin-bottom: 12px;
 }
@@ -294,28 +366,27 @@ a:active { opacity: .55; }
 .card > .note:last-child { margin-bottom: 0; }
 
 /* ── 按钮 ──
-   两种：墨黑实心（主）/ 细线描边（次）。删除类用陶土红的**描边**，不填充。 */
+   高对比度实体按钮：主按钮用 --accent，次按钮用 --btn-bg（深色模式下自动为浅色高对比），删除类用浅红底深红字。 */
 .btn {
   appearance: none; font-family: inherit; cursor: pointer;
-  display: inline-block;
-  border: 1px solid var(--border2); background: transparent; color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 1px solid var(--btn-border); background: var(--btn-bg); color: var(--btn-text);
   border-radius: var(--radius-sm);
-  padding: 11px 17px; font-size: 13px; font-weight: 500; letter-spacing: .06em;
-  transition: background .2s var(--ease), color .2s var(--ease),
-              border-color .2s var(--ease), transform .18s var(--ease);
+  padding: 10px 16px; min-height: 40px; font-size: 13px; font-weight: 500; letter-spacing: .04em;
+  transition: background .18s var(--ease), color .18s var(--ease),
+              border-color .18s var(--ease), transform .16s var(--ease);
 }
+.btn:hover { background: var(--btn-bg-hover); }
 .btn:active { transform: translateY(1px); }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover { background: var(--accent-press); border-color: var(--accent-press); }
 .btn.primary:active { background: var(--accent-press); border-color: var(--accent-press); }
-/* 「就穿这套」原来是绿色实心 —— 绿是"结论色"，当按钮底色就是第三个强调色。
-   改成墨黑实心：全站只有一个行动色。 */
-.btn.ok { background: var(--accent); border-color: var(--accent); color: var(--surface); }
-.btn.danger { border-color: var(--red-border); color: var(--red); }
-.btn.block { display: block; width: 100%; text-align: center; }
-/* 手机端实测只有 32 高 ——「改字段」「删」「重识别」「我自己给温度」全中招。
-   撑到 38：次级按钮在手机上的下限。（Apple 建议 44，但这个语言里次级按钮是
-   细线小牌，38 是"看得清编排"和"点得中"之间的平衡点。） */
-.btn.sm { padding: 9px 14px; font-size: 12.5px; min-height: 38px; }
+.btn.ok { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.ok:hover { background: var(--accent-press); border-color: var(--accent-press); }
+.btn.danger { background: var(--btn-danger-bg); border-color: var(--btn-danger-border); color: var(--btn-danger-text); }
+.btn.danger:hover { background: var(--btn-danger-bg-hover); }
+.btn.block { display: flex; width: 100%; text-align: center; }
+.btn.sm { padding: 8px 14px; font-size: 12.5px; min-height: 38px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .row.end { justify-content: flex-end; }
 
@@ -328,27 +399,24 @@ label {
 }
 input, select, textarea {
   width: 100%; padding: 11px 12px; font: inherit; font-size: 14px;
-  color: var(--text); background: var(--surface);
+  color: var(--text); background: var(--input-bg);
   border: 1px solid var(--border2); border-radius: var(--radius-sm);
   appearance: none; -webkit-appearance: none;
   transition: border-color .18s var(--ease);
 }
 select {
   padding-right: 34px;
-  /* 自绘下箭头：12×7 的直角 V，和整体的直角语言一致。
-     原生箭头各平台长相不同，而且配不上细线语言。
-     ⚠️ 颜色写死在 data URI 里，**不跟着 CSS 变量走**，得手动跟 --text3 同步
-     （浅色 #7d7266 / 深色 #93887c，深色那份在下面）。 */
-  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237d7266' stroke-width='1.4'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2364748b' stroke-width='1.4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 13px center;
 }
-/* 深色下箭头要换一个色 —— data URI 里是写死的十六进制，
-   它不跟着 CSS 变量走，**两套主题必须各写一份**（漏一份 = 深色下箭头看不见）。 */
 @media (prefers-color-scheme: dark) {
-  select {
-    background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2393887c' stroke-width='1.4'/%3E%3C/svg%3E");
+  :root:not([data-theme="light"]) select {
+    background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2394a3b8' stroke-width='1.4'/%3E%3C/svg%3E");
   }
+}
+:root[data-theme="dark"] select {
+  background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='7'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%2394a3b8' stroke-width='1.4'/%3E%3C/svg%3E");
 }
 input[type=date] { padding-right: 12px; }
 input::placeholder, textarea::placeholder { color: var(--text3); }
@@ -393,7 +461,28 @@ input[type=range]::-moz-range-thumb {
 /* 原生 checkbox / radio 是这套语言里最出戏的一个控件 —— 此前它完全是
    浏览器默认长相（一个蓝色方框）。`accent-color` 一行就把它换成全站唯一的
    行动色。滑杆是自绘的，不受这条影响。 */
-input[type=checkbox], input[type=radio] { accent-color: var(--text); }
+input[type=checkbox], input[type=radio] {
+  appearance: auto;
+  -webkit-appearance: auto;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+  flex: none;
+}
+label:has(> input[type=checkbox]),
+label:has(> input[type=radio]) {
+  min-height: 36px;
+  font-size: 13px;
+  color: var(--text2);
+  letter-spacing: .01em;
+  cursor: pointer;
+}
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 10px; }
@@ -405,8 +494,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .metric .k { font-size: 11px; color: var(--text3); letter-spacing: .07em; }
 .metric .v {
   font-family: var(--serif);
-  font-size: 27px; font-weight: 400; margin-top: 5px;
-  letter-spacing: .01em; font-variant-numeric: tabular-nums;
+  font-size: 27px; font-weight: 600; margin-top: 5px;
+  letter-spacing: 0; font-variant-numeric: tabular-nums;
 }
 .metric .v.good { color: var(--green); }
 .metric .v.bad { color: var(--red); }
@@ -598,14 +687,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
   font-size: 10px; padding: 0 4px; min-width: 34px; height: 36px;
   flex: 1 1 auto; white-space: nowrap;
 }
-.prow .p-bot { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.prow .p-bot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .prow .p-bot select { width: 92px; flex: none; font-size: 12px; padding: 8px 24px 8px 8px; }
 .prow .gc-meta, .prow .p-sum {
   flex: 1; min-width: 0; font-size: 11px; line-height: 1.5;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .prow .p-batches { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
-.prow .gc-warn { margin-top: 5px; }
+.prow .gc-warn { margin-top: 5px; white-space: normal; word-break: break-word; }
 
 /* 「同一段提示重复印了 N 遍」收成列表顶一条（整批手机截图时 26 张卡会各印一遍） */
 .notehoist {
@@ -626,10 +715,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .batch-item.done { opacity: .45; }
 .batch-item .head { display: flex; gap: 10px; align-items: center; margin-bottom: 5px; }
 
-/* ── 录入卡片网格 ── */
+/* ── 录入卡片列表（待入库行式卡片全宽排布，不挤成窄列） ── */
 .grid-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px;
 }
 .gcard {
@@ -672,7 +761,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
 /* 删除的两步确认：第一次点进入"待确认"状态，必须看得出已经变了 */
 .btn.armed {
-  background: var(--red); border-color: var(--red); color: var(--surface);
+  background: #dc2626; border-color: #dc2626; color: #ffffff;
   animation: armedpulse 1.1s var(--ease) infinite;
 }
 @keyframes armedpulse { 0%, 100% { opacity: 1 } 50% { opacity: .6 } }
@@ -719,14 +808,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .gc-slots button {
   appearance: none; font: inherit; font-size: 10.5px; letter-spacing: .04em; line-height: 1;
   padding: 7px 8px; border-radius: var(--radius-xs); cursor: pointer;
-  border: 1px solid var(--border2); background: transparent; color: var(--text2);
+  border: 1px solid var(--border2); background: var(--chip-bg); color: var(--chip-text);
   flex: 1 0 auto; min-width: 44px;
   transition: transform .16s var(--ease), background .16s var(--ease),
               color .16s var(--ease), border-color .16s var(--ease);
 }
 .gc-slots button:active { transform: scale(.96); }
 .gc-slots button.on {
-  background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600;
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
 }
 
 .gc-meta { font-size: 11px; color: var(--text3); line-height: 1.6; letter-spacing: .01em; }
@@ -738,14 +827,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .gc-extra input, .gc-extra select, .gc-extra textarea { font-size: 12.5px; padding: 8px 10px; }
 
 /* ── 今日页：一套搭配 ──
-   三列纵向卡。图片锁 4:5（`aspect-ratio` + `height:auto`，border 用 inset 阴影
-   而不是 border —— 加了 border 会让高宽各多 2px，三列就不一样大了）。
-   ⚠️ 2 列 → 3 列是**首屏预算**的必要条件：390px 下单件图 174×217 → 104×130，
-   换来整套 5 件 + 理由 + 三个按钮全部落在首屏内（实测衣服占比 31% → 73%）。 */
-.outfit { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+   手机端 2 列宽敞画报卡，中屏 3 列，桌面端单行自适应（3~5 件横排展示）。 */
+.outfit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 640px) and (max-width: 799px) {
+  .outfit { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
 .oi {
   display: flex; flex-direction: column; gap: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
   background: var(--surface2);
   overflow: hidden;
   animation: oiIn .44s var(--ease-out) both;
@@ -757,6 +847,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .oi:nth-child(6) { animation-delay: .25s; }
 @keyframes oiIn { from { opacity: 0; transform: translateY(9px) } to { opacity: 1; transform: none } }
 
+.oi-media {
+  position: relative;
+  background: var(--surface3);
+}
 .oi .thumb {
   display: block; width: 100%; height: auto; aspect-ratio: 4 / 5;
   object-fit: cover; background: var(--surface3);
@@ -766,80 +860,116 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
   display: flex; align-items: center; justify-content: center;
   font-size: 12px; color: var(--text3); aspect-ratio: 4 / 5;
 }
-/* ⚠️ 必须 flex 列 + `.wash` 用 `margin-top:auto` 钉底：
-   3 列网格里每格宽度一样，但**品名行数会不一样**（「深灰棉质T恤」两行、
-   「黑色皮质夹克」也两行 —— 可一旦某件是一行，那格的「洗了」就整体上移，
-   一排五个按钮高低参差，用户原话「有的在上面，有的在下面，就比较丑陋」）。
-   钉底之后就与内容行数无关，一排永远在同一条线上。 */
-.oi-info { padding: 9px 10px 11px; min-width: 0;
-           display: flex; flex-direction: column; flex: 1; }
-/* 3 列下每格只有 ~103px，色块又占掉 15px —— 六字品名会挤成「深灰棉质T / 恤」，
-   末行只剩一个字。`text-wrap: balance` 让浏览器把两行摊匀（不支持就退回原样，无副作用）。 */
-.oi-nm { font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: .01em;
-         word-break: break-all; text-wrap: balance; }
-.oi-meta { font-size: 11.5px; color: var(--text3); margin-top: 4px; line-height: 1.5; letter-spacing: .03em; }
+.oi-info {
+  padding: 10px 10px 12px; min-width: 0;
+  display: flex; flex-direction: column; flex: 1;
+}
+.oi-nm {
+  font-size: 13.5px; font-weight: 600; line-height: 1.4; letter-spacing: .01em;
+  word-break: break-word; text-wrap: balance;
+}
+.oi-meta {
+  font-size: 11.5px; color: var(--text3); margin-top: 4px; line-height: 1.5; letter-spacing: .02em;
+}
+.oi-retake {
+  position: absolute; top: 8px; right: 8px;
+  min-width: 44px; min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--pill);
+  border: 1px solid rgba(255, 255, 255, .28);
+  background: rgba(15, 23, 42, .62);
+  color: #ffffff;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font: inherit;
+  font-size: 11.5px; font-weight: 500; letter-spacing: .03em;
+  text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: background .18s var(--ease), transform .15s var(--ease);
+}
+.oi-retake:hover { background: rgba(15, 23, 42, .82); }
+.oi-retake:active { transform: scale(.96); }
 
-/* 每件衣服上**两个按件动作**：「洗了」（这件今天不穿）/「不喜欢」（这件本身不喜欢）。
-   刻意做得很轻 —— 这一屏的主角是照片，不该被一个操作面板抢走注意力。
-   ⚠️ 两者都是"减号"，但代价不同（洗了明天就回来；不喜欢会影响以后的排序），
-   所以**用颜色和一条竖线分开**，别让手指点错。
-   ⚠️ `margin-top:auto` 挂在容器上（不是按钮上）—— 把这一整行钉到卡片底部，
-   品名/信息折成两行也不会高低不齐。 */
+/* 每件衣服的「洗了」与「不喜欢」：上下分离胶囊按钮（彻底杜绝左右并排误触），钉死在卡片底部 */
 .oi-acts {
   margin-top: auto;
-  display: flex; align-items: stretch;
-  border-top: 1px solid var(--border2);
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: none;
 }
 .oi-acts > button {
-  flex: 1 1 0; min-width: 0;
-  /* 触控区 ≥36px：手机端实测低于这个值手指点不中 */
-  min-height: 36px; padding: 9px 2px 8px;
-  border: none; background: none; font: inherit; cursor: pointer;
-  font-size: 11.5px; letter-spacing: .04em; white-space: nowrap;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: var(--pill);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background .16s var(--ease), transform .14s var(--ease), border-color .16s var(--ease);
   -webkit-tap-highlight-color: transparent;
 }
-.oi-acts .wash { color: var(--text3); }
-.oi-acts .wash:hover { color: var(--text); }
-.oi-acts .dislike { color: var(--red); border-left: 1px solid var(--border2); }
-.oi-acts > button:disabled { opacity: .45; cursor: default; }
+.oi-acts > button:active { transform: scale(.97); }
+.oi-acts .wash {
+  background: var(--wash-bg);
+  color: var(--wash-text);
+  border: 1px solid var(--wash-border);
+}
+.oi-acts .wash:hover { background: var(--wash-bg-hover); }
+.oi-acts .dislike {
+  background: var(--dislike-bg);
+  color: var(--dislike-text);
+  border: 1px solid var(--dislike-border);
+}
+.oi-acts .dislike:hover { background: var(--dislike-bg-hover); }
+.oi-acts > button:disabled { opacity: .45; cursor: default; transform: none; }
 
-/* 洗衣篮里每一件都是能点回去的小标签：误点了、或者先干的先收回来。
-   （「全部恢复」是旁边那个按钮，这两个诉求不一样。） */
-.wash-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+/* 洗衣篮与今天不喜欢恢复胶囊 */
+.wash-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .wash-chip {
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font: inherit; font-size: 12px; letter-spacing: .03em;
-  /* 手机端实测 89×29 —— "从洗衣篮把某件收回来"的按钮，29 太矮。撑到 36。 */
-  padding: 8px 12px; border: 1px solid var(--border2); border-radius: var(--pill);
-  background: transparent; color: var(--text2); cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 500; letter-spacing: .02em;
+  min-height: 36px; padding: 7px 14px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); color: var(--btn-text); cursor: pointer;
+  transition: background .16s var(--ease), border-color .16s var(--ease);
 }
-.wash-chip:hover { border-color: var(--text); color: var(--text); }
+.wash-chip:hover { background: var(--btn-bg-hover); border-color: var(--text); }
 
-/* 底部动作行：**必须与上面的「洗了」拉开距离并隔一条线**。
-   两者都是"减号"动作，但作用域完全不同 ——「洗了」是这一件今天不穿，
-   「这套不喜欢」是评价这整一套。挨在一起时手一滑就点错（用户原话：
-   「如果离得太近的话，有可能会点错」）。一条分隔线 + 各自的说法把两者分开。 */
+/* 底部动作行 */
 .row.actrow {
-  margin-top: 20px; padding-top: 15px;
-  border-top: 1px solid var(--border2);
+  margin-top: 16px; padding-top: 14px;
+  border-top: 1px solid var(--border);
+  gap: 10px;
+}
+.row.actrow .btn {
+  border-radius: var(--pill);
+  min-height: 42px;
 }
 
-/* 穿完之后的体感：一行很轻的东西。它不该和「就穿这套」抢重量 ——
-   前者是"事后校准"，后者是这一屏唯一的行动色。 */
+/* 穿完之后的体感 */
 .row.feelrow {
-  margin-top: 8px; gap: 6px; align-items: baseline;
+  margin-top: 10px; gap: 8px; align-items: center;
 }
 .feel-lb { font-size: 12px; color: var(--text3); letter-spacing: .03em; }
 .feellink {
   appearance: none; font: inherit; cursor: pointer;
-  /* 触控区 ≥36px：这两个是"事后补一句"，但那也得点得中 */
-  min-height: 36px; padding: 8px 10px;
-  border: 1px solid var(--border2); border-radius: var(--radius-xs);
-  background: transparent; color: var(--text2);
-  font-size: 12px; letter-spacing: .04em;
+  min-height: 36px; padding: 7px 14px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); color: var(--btn-text);
+  font-size: 12px; font-weight: 500; letter-spacing: .04em;
   -webkit-tap-highlight-color: transparent;
+  transition: background .16s var(--ease), border-color .16s var(--ease);
 }
-.feellink:hover { border-color: var(--text); color: var(--text); }
+.feellink:hover { background: var(--btn-bg-hover); border-color: var(--text); }
 .feellink:disabled { opacity: .45; cursor: default; }
 
 /* 搭配理由：整屏唯一的"观点"，做成引用块（左侧一道墨线） */
@@ -887,23 +1017,14 @@ input[type=checkbox], input[type=radio] { accent-color: var(--text); }
 .tagrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
 .tagbtn {
   appearance: none; font: inherit; font-size: 11.5px; line-height: 1; letter-spacing: .05em;
-  /* 手机端实测 70×27 —— 太矮。改成 inline-flex + min-height 把高度钉死在 38，
-     不靠 padding 凑（字号一改高度就漂，而且 line-height:1 让 padding 算不准）。
-
-     ⚠️ **横向 padding 只有 10px，不能随手加**：这两个标签住在录入页卡片的右栏里，
-     而那一栏只有 155px 宽（左边那张图占掉了 140px）。实测：
-       padding 11px → 68+68+6 = 142，放得下（改前）
-       padding 13px → 76+76+6 = 158，**掉到第二行**（改后当场截到）
-       padding 10px → 70+70+6 = 146，放得下。
-     差 3px 就会换行。以后要动字号 / 字距 / padding，先回来看这一行。 */
   display: inline-flex; align-items: center; min-height: 38px;
   padding: 0 10px; border-radius: var(--radius-xs); cursor: pointer;
-  border: 1px solid var(--border2); background: transparent; color: var(--text3);
+  border: 1px solid var(--border2); background: var(--chip-bg); color: var(--chip-text);
   transition: background .18s var(--ease), color .18s var(--ease),
               border-color .18s var(--ease), transform .18s var(--ease);
 }
 .tagbtn:active { transform: scale(.96); }
-.tagbtn.on { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+.tagbtn.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
 .tagbtn:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ── 疑似重复录入 ── */
@@ -950,7 +1071,18 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
   background: transparent; color: var(--text3);
   transition: background .22s var(--ease), color .22s var(--ease);
 }
-.seg button.on { background: var(--surface); color: var(--text); font-weight: 600; }
+.seg button.on {
+  background: var(--surface); color: var(--text); font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .seg button.on {
+    background: var(--btn-bg); color: var(--btn-text);
+  }
+}
+:root[data-theme="dark"] .seg button.on {
+  background: var(--btn-bg); color: var(--btn-text);
+}
 
 /* ── 往后几天（时间轴）──
    一行一天。三列**固定宽**：日期 / 温度 / 能穿几种。
@@ -1144,49 +1276,52 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 
    `.ctlbar` 是两行 flex：行 1 = 大数字 + 天气摘要 + 「调」，行 2 = `.tl`（占满整行）。 */
 .ctlbar {
-  display: flex; align-items: baseline; gap: 6px 10px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 12px; flex-wrap: nowrap;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 12px 14px; margin-bottom: 12px;
+  border-radius: var(--radius); padding: 12px 14px; margin-bottom: 10px;
 }
 .ctlbar .tv {
-  font-family: var(--serif); font-size: 27px; font-weight: 400;
-  line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: .01em;
+  font-family: var(--serif); font-size: 28px; font-weight: 600;
+  line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+  flex: none;
+}
+.ctlbar-meta {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
 }
 .ctlbar .wx {
-  flex: 1 1 auto; min-width: 0;
-  font-size: 12px; color: var(--text2); letter-spacing: .02em;
+  font-size: 12.5px; font-weight: 500; color: var(--text2); letter-spacing: .01em;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ctlbar .wx.off { color: var(--text3); }
-.ctlbar .tl { flex: 1 0 100%; font-size: 11.5px; color: var(--text3); letter-spacing: .03em; }
-/* 细线文字按钮，和每件衣服上的「洗了」同一套语言 ——
-   这里不该出现实心按钮：全站只有一个行动色，它属于「就穿这套」。 */
+.ctlbar .tl { font-size: 11px; color: var(--text3); letter-spacing: .02em; }
 .ctlbar .go {
   appearance: none; font: inherit; cursor: pointer;
   margin-left: auto; flex: none;
-  /* 手机端实测 36×30 ——「调」是改温度的唯一入口，30 太矮。撑到 39。
-     横向 padding 只加 2px：ctlbar 里这一行还有天气文字，别把它挤下去。 */
-  font-size: 11.5px; letter-spacing: .06em; padding: 10px 13px;
-  border: 1px solid var(--border2); border-radius: var(--radius-xs);
-  background: transparent; color: var(--text2);
-  transition: border-color .2s var(--ease), color .2s var(--ease);
+  font-size: 12.5px; font-weight: 600; letter-spacing: .04em;
+  min-height: 36px; padding: 0 16px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); color: var(--btn-text);
+  transition: background .18s var(--ease), border-color .18s var(--ease), transform .15s var(--ease);
 }
-.ctlbar .go:active { border-color: var(--text); color: var(--text); }
+.ctlbar .go:hover { background: var(--btn-bg-hover); }
+.ctlbar .go:active { transform: scale(.97); }
+.commute-seg { margin: 8px 0 10px; }
 
 /* ⚠️ `hidden` 靠浏览器默认样式表的 `display:none` 生效，而下面这些元素**自己声明了
    `display:flex`** —— 作者样式优先级高于 UA 样式，于是 `hidden` 被顶掉：
    明明是"隐藏"的，却仍然在页面上留一条**空米色带**（截图里一眼就能看见）。
    这类"CSS 绕过 hidden"的坑跟 §九 ⑪ 是同族，必须显式兜住。 */
-#kitbar[hidden], #anchorbar[hidden], #kitsheet[hidden], #avoided[hidden] {
+#kitbar[hidden], #anchorbar[hidden], #kitsheet[hidden], #avoided[hidden], #anchorsheet[hidden], #storeSheet[hidden] {
   display: none !important;
 }
 
-/* 「围绕某件搭」的常驻细行。功能藏进折叠面板 = 功能不存在（被报过）。 */
+/* 「围绕某件搭」的常驻细行。 */
 #anchorbar {
-  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 6px 12px; margin-bottom: 12px;
-  font-size: 12.5px; letter-spacing: .03em; color: var(--text2);
+  border-radius: var(--radius-sm); padding: 4px 12px; margin-bottom: 10px;
+  font-size: 12.5px; letter-spacing: .02em; color: var(--text2);
 }
 #anchorbar .abtn {
   appearance: none; font: inherit; cursor: pointer; flex: 1 1 auto;
@@ -1196,57 +1331,249 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 }
 #anchorbar .abtn:hover { color: var(--text); }
 #anchorbar .atag {
-  flex: none; font-size: 11px; letter-spacing: .08em; font-weight: 600;
-  color: var(--surface); background: var(--text); border-radius: var(--pill);
+  flex: none; font-size: 11px; letter-spacing: .06em; font-weight: 600;
+  color: var(--on-accent); background: var(--accent); border-radius: var(--pill);
   padding: 3px 9px;
 }
 #anchorbar .atext { flex: 1 1 auto; min-width: 0; }
+#anchorbar .achange {
+  appearance: none; font: inherit; cursor: pointer;
+  flex: 1 1 auto; min-width: 0; min-height: 36px; padding: 2px 0;
+  border: none; background: none; color: var(--text);
+  display: inline-flex; align-items: center; gap: 8px; text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+#anchorbar .achange span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#anchorbar .athumb {
+  width: 28px; height: 35px; border-radius: 5px; object-fit: cover; flex: none;
+  background: var(--surface3); border: 1px solid var(--border);
+}
 #anchorbar .aclear {
   appearance: none; font: inherit; cursor: pointer; flex: none;
-  min-height: 36px; padding: 4px 2px; border: none; border-radius: 0;
-  background: none; font-size: 12px; color: var(--text2);
-  border-bottom: 1px solid var(--border2);
+  min-height: 36px; padding: 4px 12px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); font-size: 12px; font-weight: 500; color: var(--btn-text);
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 旅行模式状态条：**两行的细条**，不是卡片 —— 首屏的垂直预算要留给衣服。
-   第 1 行「旅行模式」+ 退出，第 2 行行程说明（独占一行 → 不用省略号截断，
-   手机上"到底限制了什么"必须看全）。
-   ⚠️ 触控区必须 ≥36px（和全站一样），否则手机上"退出"点不中。 */
+/* ── 「围绕某件搭」可视化选衣面板（带单品图与分类筛选） ── */
+.anchor-sheet {
+  position: fixed; inset: 0; z-index: 70;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.anchor-sheet .mask { position: absolute; inset: 0; background: var(--mask); }
+.anchor-sheet .sheet {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 760px; max-height: 86vh;
+  display: flex; flex-direction: column;
+  background: var(--surface);
+  border-top: 1px solid var(--border2); border-radius: 14px 14px 0 0;
+  overflow: hidden; box-shadow: var(--shadow-2);
+}
+@media (min-width: 720px) {
+  .anchor-sheet { align-items: center; padding: 24px; }
+  .anchor-sheet .sheet {
+    border: 1px solid var(--border2); border-radius: var(--radius); max-height: 82vh;
+  }
+}
+.anchor-sheet .sheettop {
+  display: flex; align-items: center; gap: 8px;
+  padding: 12px 14px; border-bottom: 1px solid var(--border);
+}
+.anchor-sheet .sheettitle {
+  flex: 1; min-width: 0; font-size: 15px; font-weight: 600;
+}
+.anchor-tabs {
+  display: flex; gap: 6px; overflow-x: auto; padding: 10px 14px;
+  border-bottom: 1px solid var(--border); scrollbar-width: none; flex: none;
+}
+.anchor-tabs::-webkit-scrollbar { display: none; }
+.anchor-tabs button {
+  appearance: none; font: inherit; font-size: 12px; font-weight: 500;
+  min-height: 36px; padding: 0 14px; border-radius: var(--pill);
+  border: 1px solid var(--border2); background: var(--chip-bg); color: var(--chip-text);
+  white-space: nowrap; flex: none; cursor: pointer;
+  transition: background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease);
+}
+.anchor-tabs button.on {
+  background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600;
+}
+.anchor-sheet .sheetbody {
+  overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 14px 20px;
+}
+.anchor-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 10px;
+}
+.anchor-item {
+  appearance: none; font: inherit; cursor: pointer; padding: 0;
+  border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--surface2); color: var(--text); text-align: left;
+  overflow: hidden; display: flex; flex-direction: column;
+  transition: border-color .16s var(--ease), transform .14s var(--ease), background .16s var(--ease);
+}
+.anchor-item:active { transform: scale(.97); }
+.anchor-item.on {
+  border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-bg);
+}
+.anchor-item img, .anchor-item .ph {
+  display: block; width: 100%; aspect-ratio: 4 / 5;
+  object-fit: cover; background: var(--surface3);
+}
+.anchor-item .ph {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--text3);
+}
+.anchor-item .an {
+  font-size: 12px; font-weight: 500; line-height: 1.35;
+  padding: 7px 7px 2px; word-break: break-word;
+}
+.anchor-item .am {
+  font-size: 10.5px; color: var(--text3); line-height: 1.35;
+  padding: 0 7px 7px;
+}
+
+/* ── 换季收纳（放入衣橱 / 取出） ── */
+.store-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.store-bar .seg { flex: 1 1 200px; margin-bottom: 0; }
+.store-bar .btn { border-radius: var(--pill); min-height: 38px; }
+.store-foot {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.store-foot .scnt { flex: 1; font-size: 13px; color: var(--text2); }
+.store-foot .btn { border-radius: var(--pill); }
+.anchor-item { position: relative; }
+.anchor-item .chk {
+  position: absolute; top: 6px; right: 6px;
+  width: 22px; height: 22px; border-radius: var(--pill);
+  background: var(--accent); color: var(--on-accent);
+  font-size: 12px; font-weight: 700;
+  display: none; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+.anchor-item.on .chk { display: flex; }
+.item-card.item-row.is-stored { opacity: .88; }
+.sheet-quick {
+  padding: 12px 0 4px; display: flex; gap: 8px; flex-wrap: wrap;
+}
+
+/* ── 衣橱体检：依赖度可视化与缺口诊断 ── */
+.dep-bar {
+  display: flex; height: 10px; border-radius: var(--pill);
+  overflow: hidden; gap: 2px; background: var(--surface3);
+  margin: 8px 0 10px;
+}
+.dep-seg { height: 100%; min-width: 4px; transition: width .35s var(--ease-out); }
+.dep-seg.core { background: var(--green); }
+.dep-seg.regular { background: #3b82f6; }
+.dep-seg.standby { background: #94a3b8; }
+.dep-seg.replaceable { background: var(--amber); }
+.dep-seg.unused { background: var(--red); }
+.dep-seg.off_season { background: var(--border2); }
+
+.dep-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 14px;
+  font-size: 12px; color: var(--text2); margin-bottom: 12px;
+}
+.dep-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dep-dot { width: 8px; height: 8px; border-radius: var(--pill); display: inline-block; }
+.dep-dot.core { background: var(--green); }
+.dep-dot.regular { background: #3b82f6; }
+.dep-dot.standby { background: #94a3b8; }
+.dep-dot.replaceable { background: var(--amber); }
+.dep-dot.unused { background: var(--red); }
+.dep-dot.off_season { background: var(--border2); }
+
+.dep-row {
+  display: flex; align-items: center; gap: 11px;
+  padding: 10px 12px; border-radius: var(--radius-sm);
+  background: var(--surface2); border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.dep-thumb {
+  width: 44px; height: 55px; border-radius: var(--radius-xs);
+  object-fit: cover; flex: none;
+  background: var(--surface3); border: 1px solid var(--border);
+}
+.dep-thumb.ph {
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10.5px; color: var(--text3);
+}
+.dep-body { flex: 1; min-width: 0; }
+.dep-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dep-nm { font-size: 13.5px; font-weight: 600; }
+.dep-why { font-size: 12px; color: var(--text2); margin-top: 3px; line-height: 1.45; }
+.dep-meter {
+  height: 4px; border-radius: var(--pill); background: var(--surface3);
+  overflow: hidden; margin-top: 6px;
+}
+.dep-meter > i { display: block; height: 100%; border-radius: var(--pill); }
+.dep-meter.core > i { background: var(--green); }
+.dep-meter.regular > i { background: #3b82f6; }
+.dep-meter.replaceable > i { background: var(--amber); }
+.dep-meter.unused > i { background: var(--red); }
+.dep-meter.off_season > i { background: var(--border2); }
+
+.gap-card {
+  padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--surface2); border: 1px solid var(--border);
+  border-left: 3px solid var(--amber); margin-bottom: 8px;
+}
+.gap-card.high { border-left-color: var(--red); }
+.gap-card.low { border-left-color: var(--border2); }
+.gap-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 13.5px; font-weight: 600;
+}
+.gap-desc { font-size: 12.5px; color: var(--text2); margin-top: 5px; line-height: 1.55; }
+
+.curve-btn {
+  appearance: none; font: inherit; width: 100%; text-align: left; cursor: pointer;
+  padding: 9px 10px; min-height: 44px;
+  border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--text); margin-bottom: 4px;
+  transition: background .16s var(--ease), border-color .16s var(--ease);
+}
+.curve-btn:hover { background: var(--surface2); }
+.curve-btn.on { background: var(--accent-bg); border-color: var(--border2); }
+
+/* 旅行模式状态条 */
 #kitbar {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
   background: var(--accent-bg); border: 1px solid var(--border);
-  border-radius: var(--radius-sm); padding: 8px 12px 10px; margin-bottom: 12px;
-  font-size: 12.5px; letter-spacing: .03em; color: var(--text2);
+  border-radius: var(--radius-sm); padding: 6px 12px; margin-bottom: 10px;
+  font-size: 12.5px; letter-spacing: .02em; color: var(--text2);
 }
 #kitbar .kittag {
-  flex: none; font-size: 11px; letter-spacing: .08em; font-weight: 600;
-  color: var(--surface); background: var(--text); border-radius: var(--pill);
+  flex: none; font-size: 11px; letter-spacing: .06em; font-weight: 600;
+  color: var(--on-accent); background: var(--accent); border-radius: var(--pill);
   padding: 3px 9px;
 }
 #kitbar .kittext { flex: 1 0 100%; min-width: 0; line-height: 1.5; }
 #kitbar .kitbtn {
   appearance: none; font: inherit; cursor: pointer; flex: none;
-  margin-left: auto; padding: 9px 2px 8px;
-  border: none; border-bottom: 1px solid var(--border2); border-radius: 0;
-  background: none; font-size: 12px; letter-spacing: .05em; color: var(--text2);
+  min-height: 36px; margin-left: auto; padding: 4px 12px;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); font-size: 12px; font-weight: 500; letter-spacing: .03em; color: var(--btn-text);
   -webkit-tap-highlight-color: transparent;
 }
-#kitbar .kitbtn:hover { color: var(--text); border-color: var(--text); }
+#kitbar .kitbtn:hover { background: var(--btn-bg-hover); }
 
-/* 温度步进器：按下即重算。
-   为什么不是滑杆：核心组合数是**阶跃**的（实测 16→17℃ 核心组合 32→128，
-   20→21℃ 叠穿变体 1056→308）。390px 宽下滑杆每像素约 0.13℃、手指精度 ±5~8px，
-   而输入事件只改读数、松手才重算 —— 1℃ 的误差能砍掉七成可用搭配。 */
+/* 温度步进器 */
 .stepper { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; }
 .stepper button {
   appearance: none; font: inherit; cursor: pointer; flex: none;
-  width: 44px; height: 36px; padding: 0; font-size: 17px; line-height: 1;
-  border: 1px solid var(--border2); border-radius: var(--radius-xs);
-  background: transparent; color: var(--text);
+  width: 44px; height: 36px; padding: 0; font-size: 17px; font-weight: 600; line-height: 1;
+  border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); color: var(--btn-text);
   transition: background .18s var(--ease), border-color .18s var(--ease);
 }
-.stepper button:active { background: var(--accent-bg); }
+.stepper button:hover { background: var(--btn-bg-hover); }
+.stepper button:active { transform: scale(.96); }
 .stepper button:disabled { opacity: .35; cursor: not-allowed; }
 .stepper .sv {
   flex: 1; text-align: center;
@@ -1341,7 +1668,7 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
   padding: 11px 19px; border-radius: var(--radius-sm);
   font-size: 13px; letter-spacing: .03em;
   z-index: 99; max-width: 82vw; text-align: center;
-  box-shadow: 0 14px 34px -14px rgba(40, 30, 20, .5);
+  box-shadow: var(--shadow-2);
   animation: toastIn .34s var(--ease-out) both;
 }
 @keyframes toastIn {
@@ -1365,15 +1692,13 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
      ③ 搭配图被拉到 370px 一张，一件 T 恤占半屏。 */
 @media (min-width: 800px) {
   .topbar {
-    padding-left: max(18px, calc((100% - 780px) / 2 + 14px));
-    padding-right: max(18px, calc((100% - 780px) / 2 + 14px));
+    padding-left: max(18px, calc((100% - 860px) / 2 + 14px));
+    padding-right: max(18px, calc((100% - 860px) / 2 + 14px));
   }
-  .tabs-in { max-width: 780px; }
-  .outfit { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  /* 桌面下给卡片一点内容宽度上限，别让一段说明横跨 780px */
+  .tabs-in { max-width: 860px; }
+  .outfit { grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 14px; }
+  /* 桌面下给卡片一点内容宽度上限，别让一段说明横跨 860px */
   .card > .note { max-width: 62ch; }
-  /* 780px 宽下"标签在左、数值在右"会隔出 400px 的空档，
-     看着像排版漏了。宽屏改成并排靠左。 */
   .tempctl { justify-content: flex-start; gap: 14px; }
 }
 
@@ -1391,12 +1716,11 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 .histchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .histchip {
   font: inherit; font-size: 12px; letter-spacing: .03em;
-  /* 高度对齐 .wash-chip（36px）：同一页两种"小按钮"高一截矮一截最刺眼 */
-  padding: 9px 12px; border: 1px solid var(--border2); border-radius: var(--radius-sm);
-  background: transparent; color: var(--text2); cursor: pointer;
+  min-height: 36px; padding: 8px 13px; border: 1px solid var(--btn-border); border-radius: var(--pill);
+  background: var(--btn-bg); color: var(--btn-text); cursor: pointer;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.histchip:hover { border-color: var(--text); color: var(--text); }
+.histchip:hover { background: var(--btn-bg-hover); border-color: var(--text); }
 .histnone { font-size: 12px; color: var(--text3); line-height: 1.6; }
 
 /* 存过的行程：整行可点。左边是"哪几段"，右边只有「×」。
@@ -1424,12 +1748,12 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 /* ⚠️「×」必须**定宽**（`width`，不是 `min-width`）：内容一宽就会挤动旁边那行
    —— 这条规矩栽过两次，见 README「点了会换文案的按钮，宽度必须钉死」。 */
 .tripdel {
-  flex: 0 0 34px; width: 34px; overflow: hidden;
+  flex: 0 0 36px; width: 36px; min-height: 36px; overflow: hidden;
   font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
-  border: 1px solid var(--border2); border-radius: var(--radius-sm);
-  background: transparent; color: var(--text3);
+  border: 1px solid var(--btn-danger-border); border-radius: var(--radius-sm);
+  background: var(--btn-danger-bg); color: var(--btn-danger-text);
 }
-.tripdel:hover { border-color: var(--red); color: var(--red); }
+.tripdel:hover { background: var(--btn-danger-bg-hover); }
 
 /* ── 厚度说人话（2026-09-28）──
    用户原话："关于衣服的厚度或者温度，我其实没有办法判断。能不能简单地用
@@ -1452,14 +1776,10 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 .thickpick { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
 .thickbtn {
   font: inherit; font-size: 12px; letter-spacing: .02em;
-  /* ⚠️ `flex: 1 1 **0**` —— basis 必须是 0，5 格才真的等宽。
-     写成 `flex: 1 1 auto` 是**假的等宽**：basis 取内容宽度，实测
-     [90,78,90,78,90] —— "薄"比"很薄"窄 12px，一排参差不齐。
-     （这个项目为此栽过两次，见 README「点了会换文案的按钮，宽度必须钉死」。） */
   flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap;
-  padding: 8px 4px; text-align: center; cursor: pointer;
+  padding: 8px 4px; min-height: 36px; text-align: center; cursor: pointer;
   border: 1px solid var(--border2); border-radius: var(--radius-sm);
-  background: transparent; color: var(--text2);
+  background: var(--chip-bg); color: var(--chip-text);
   transition: background .16s var(--ease), color .16s var(--ease),
               border-color .16s var(--ease);
 }
@@ -1467,5 +1787,5 @@ table.cmp tr.best td { background: var(--green-bg); font-weight: 600; }
 /* 选中的那个 = 墨黑填充（跟同页 .gc-slots button.on 同一套），
    "我选了哪个"在一屏里只能有一个最强信号 */
 .thickbtn.on { background: var(--accent); border-color: var(--accent);
-               color: var(--surface); font-weight: 600; }
+               color: var(--on-accent); font-weight: 600; }
 .thickhint { font-size: 11.5px; line-height: 1.6; color: var(--text3); margin-top: 7px; }

@@ -331,38 +331,35 @@ def test_usable() -> None:
 # ══════════════════════════════════════════════
 
 def test_symbols() -> None:
-    """main.py 里引用的东西是不是真的存在 —— 抓"改名没改调用方"。"""
-    head("④ 交叉检查：main.py 引用的套装接口/符号真的在吗")
+    """路由模块里引用的东西是不是真的存在 —— 抓"改名没改调用方"。"""
+    head("④ 交叉检查：路由里引用的套装接口/符号真的在吗")
     import ast
-    main_src = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
-    tree = ast.parse(main_src)
-
+    route_files = [ROOT / "app" / "main.py", *(ROOT / "app" / "routes").glob("*.py")]
     routes = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef):
-            continue
-        for dec in node.decorator_list:
-            if not isinstance(dec, ast.Call):
-                continue
-            f = dec.func
-            if not (isinstance(f, ast.Attribute) and f.attr in
-                    ("get", "post", "patch", "delete", "api_route")):
-                continue
-            if dec.args and isinstance(dec.args[0], ast.Constant):
-                routes.add(str(dec.args[0].value))
+    used = set()
+    for rf in route_files:
+        tree = ast.parse(rf.read_text(encoding="utf-8"), str(rf.name))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef):
+                for dec in node.decorator_list:
+                    if not isinstance(dec, ast.Call):
+                        continue
+                    f = dec.func
+                    if not (isinstance(f, ast.Attribute) and f.attr in
+                            ("get", "post", "patch", "delete", "api_route")):
+                        continue
+                    if dec.args and isinstance(dec.args[0], ast.Constant):
+                        routes.add(str(dec.args[0].value))
+            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                    and node.value.id == "sets"):
+                used.add(node.attr)
     for r in ("/api/sets", "/api/sets/evaluate", "/api/sets/{set_id}",
               "/api/sets/{set_id}/use", "/sets"):
         ok(r in routes, f"路由存在：{r}")
 
-    # main.py 里对 sets.<name> 的引用
-    used = set()
-    for node in ast.walk(tree):
-        if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-                and node.value.id == "sets"):
-            used.add(node.attr)
     for name in sorted(used):
         ok(hasattr(sets, name), f"app.sets 有 {name}()")
-    say(f"     main.py 用到 app.sets 的：{sorted(used)}")
+    say(f"     路由模块用到 app.sets 的：{sorted(used)}")
 
     # save_set 的参数名不能漂 —— 调用方是按关键字传的
     import inspect

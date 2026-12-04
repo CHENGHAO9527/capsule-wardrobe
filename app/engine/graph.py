@@ -11,6 +11,7 @@ import hashlib
 from collections import OrderedDict, defaultdict
 from typing import Callable, Iterable, Optional
 
+from ..models import FINGERPRINT_FIELDS
 from . import rules
 
 # 代表温度带（用于跨季节统计）
@@ -65,13 +66,9 @@ def layers_for_temp(temp: float) -> list[str]:
 
 
 # 参与「能不能搭」判定的字段 —— 缓存键必须覆盖它们，不能只用 id。
-# **加了新的判定字段（比如 tags）一定要加到这里**，否则改了它搭配不变 ——
-# 同一个坑（指纹不覆盖）已经吃过一次了。
-_FP_FIELDS = ("id", "slot", "category", "temp_min", "temp_max", "warmth",
-              "formality",
-              "thickness", "color_hex", "is_neutral", "collar", "sleeve",
-              "length_band", "fit", "material", "pattern", "tags",
-              "status", "stage")
+# **加了新的判定字段（比如 tags）一定要加到 app/models.py 的 FINGERPRINT_FIELDS**，
+# 否则改了它搭配不变 —— 同一个坑（指纹不覆盖）已经吃过一次了。
+_FP_FIELDS = FINGERPRINT_FIELDS
 
 # 核心组合枚举结果的进程内缓存。今日页拖动温度滑杆、体检页扫 5 个温度带
 # 都会反复问同样的问题，不缓存就每次重枚举一遍。
@@ -141,7 +138,8 @@ class Closet:
     它必须能被显式传参，否则单测没法构造"怕冷的人"和"怕热的人"。
     """
 
-    def __init__(self, items: Iterable[dict], comfort: Optional[float] = None):
+    def __init__(self, items: Iterable[dict], comfort: Optional[float] = None,
+                 commute: str = "drive", thermal_underlayer: bool = False):
         self.items: list[dict] = [it for it in items if it["slot"] != "ACC"]
         self.by_slot: dict[str, list[dict]] = defaultdict(list)
         for it in self.items:
@@ -149,6 +147,8 @@ class Closet:
         self._pcache: dict[tuple[int, int], Optional[str]] = {}
         self._fp = closet_fingerprint(self.items)
         self.comfort = rules.comfort_of(comfort)
+        self.commute = rules.normalize_commute(commute, "drive")
+        self.thermal_underlayer = bool(thermal_underlayer)
 
     # ── 成对兼容（带缓存）──
     def pair(self, a: dict, b: dict) -> Optional[str]:
@@ -157,24 +157,23 @@ class Closet:
             return self._pcache[key]
         adjacent = (a["slot"] in rules.STACK_LAYERS
                     and b["slot"] in rules.STACK_LAYERS)
-        reason = rules.pair_ok(a, b, adjacent=adjacent)
+        reason = rules.pair_ok(
+            a, b, adjacent=adjacent, thermal_underlayer=self.thermal_underlayer
+        )
         self._pcache[key] = reason
         return reason
 
-    # ── 层候选（先按温度筛，冷天再强制厚外层）──
+    # ── 层候选（先按温度筛）──
     def _candidates(self, slot: str, temp: float) -> list[dict]:
-        """该层在这个温度下**真正能穿**的单品。
-
-        温度过滤必须在这里做，不能只在最后校验。原来放在叶子校验（outfit_ok）时，
-        DFS 会把"最高只到 20℃ 的外套"排进 23℃ 的每条路径，然后**每条都在叶子被否**，
-        结果不是"少几套"，而是直接 0 套、首页空白。提前筛还有个白拿的好处：
-        搜索空间小一大截，5 个温度带全算完仍然是毫秒级。
-        """
+        """该层在这个温度下**真正能穿**的单品。"""
         pool = self.by_slot.get(slot) or []
-        pool = [it for it in pool if rules.temp_ok(it, temp)]
-        # ⚠️ 这里原来有一条 `if temp < 5 and slot == "L3"`：5℃ 以下只留 thickness ≥ 4
-        # 的外套。那是又一条藏在候选生成里的"差一度"阈值（而且不在温度口径清单上），
-        # 换成 26℃法则之后由 `stack_warm_ok` 负责"够不够暖"，**删掉**。
+        pool = [
+            it for it in pool
+            if rules.temp_ok(
+                it, temp, commute=self.commute,
+                thermal_underlayer=self.thermal_underlayer,
+            )
+        ]
         return pool
 
     # ── DFS 枚举 ──
@@ -202,7 +201,11 @@ class Closet:
             if total >= limit or stack_n > max_stack:
                 return
             if i == len(slots):
-                if rules.outfit_ok(path, temp, occasion, self.comfort) is None:
+                if rules.outfit_ok(
+                    path, temp, occasion, self.comfort,
+                    commute=self.commute,
+                    thermal_underlayer=self.thermal_underlayer,
+                ) is None:
                     total += 1
                     if path_hook:
                         path_hook(path)
@@ -266,22 +269,56 @@ class Closet:
         #    「你有 4 件「鞋」，但没有一件能穿到 4℃」，
         #    而真正的原因是"所有上装叠满也只有 10℃，根本差 5℃"。
         #    后者才是要买的东西（一件真外套），前者只是同一件事的第二个症状。
-        need = rules.comfort_of(self.comfort) - temp
+        adj = rules.temp_adjust(temp, self.commute)
+        eff_temp = temp + adj
+        need = rules.comfort_of(self.comfort) - eff_temp
         best = self.max_top_warmth()
         # `best > 0`：一件上装都没有时别硬说"缺外套"，那是真的缺那一层。
         too_cold = need > best > 0
+        need_wp = rules.requires_windproof(temp, self.commute)
+
+        def _outer_ok(it: dict) -> bool:
+            if not rules.is_windproof(it):
+                return False
+            if self.commute == "ebike":
+                return (temp + adj) <= rules.temp_max(it)
+            if self.commute == "bike":
+                tol = 3.0 if rules.is_bike_shell(it) else 0.0
+                return temp <= rules.temp_max(it) + tol
+            return temp <= rules.temp_max(it)
+
+        no_windproof = need_wp and not any(
+            _outer_ok(it)
+            for s in ("L2", "L3")
+            for it in self._candidates(s, temp)
+        )
 
         if too_cold:
             kind = "too_cold"
-            hint = (f"{temp:g}℃ 下需要上装提供 {need:.0f}℃ 保暖"
+            adj_msg = ""
+            if adj < 0:
+                adj_msg = f"（含电瓶车风冷 {adj:g}℃）"
+            elif adj > 0:
+                adj_msg = f"（已计骑行产热 +{adj:g}℃）"
+            hint = (f"{temp:g}℃{adj_msg}下需要上装提供 {need:.0f}℃ 保暖"
                     f"（舒适线 {rules.comfort_of(self.comfort):g}℃），"
                     f"而你所有上衣叠满也只有 {best:g}℃ —— "
                     f"不是没有衣服，是缺一件真正的外套。")
+            if no_windproof:
+                hint += "而且当前通勤模式下也没有可用的防风外层。"
             if blocked:
                 # 次要事实也要说，别瞒着（4℃ 连鞋都出不了门，只报"缺外套"会让人
                 # 买完外套再撞一次墙）。但主因已经说清了，不再改 kind。
                 names = "、".join(f"「{b['name']}」" for b in blocked)
                 hint += f"另外这个温度下 {names} 也全都穿不了。"
+        elif no_windproof:
+            kind = "no_windproof"
+            if self.commute == "bike":
+                hint = (f"自行车模式（≤{rules.BIKE_WIND_LINE:g}℃ 需防风层）："
+                        f"这个温度下没有可用的防风外套，可以点上面的「开车」看看。")
+            else:
+                hint = (f"电瓶车模式（≤{rules.EBIKE_WIND_LINE:g}℃ 需防风外层）："
+                        f"这个温度下没有可用的防风外套，可以点上面的「开车」看看。")
         elif blocked:
             if len(blocked) > 1:
                 names = "、".join(b["name"] for b in blocked)
@@ -346,10 +383,10 @@ class Closet:
         缓存键含集合指纹（`closet_fingerprint`），改单品属性后自动失效。
         """
         mk = tuple(sorted((k, v["id"]) for k, v in (must or {}).items()))
-        # ⚠️ 缓存键必须含 comfort —— 改了「体感舒适温度」而键里没有它的话，
-        # 会一路返回旧结果，表现是"改了设置但推荐没变"（同一个坑：指纹不覆盖）。
+        # ⚠️ 缓存键必须含 comfort / commute / thermal_underlayer —— 改了偏好而键里没有它的话，
+        # 会一路返回旧结果，表现是"改了设置但推荐没变"。
         key = (self._fp, round(float(temp), 2), occasion or "", mk, limit,
-               self.comfort)
+               self.comfort, self.commute, self.thermal_underlayer)
         hit = _CORE_CACHE.get(key)
         if hit is not None:
             _CORE_CACHE.move_to_end(key)
@@ -499,3 +536,219 @@ def wardrobe_stats(closet: Closet, temp: float,
         "islands": island_items(closet),
         "inactive": inactive_now(closet, temp, occasion),
     }
+
+
+_TEMP_BAND_LABEL = {0: "严冬", 8: "深秋/初冬", 16: "春秋", 24: "初夏", 30: "盛夏"}
+_SEASON_SCAN_TEMPS = [0, 6, 12, 18, 24, 30]
+
+
+def dependency_analysis(
+    closet: Closet,
+    temp: float,
+    occasion: Optional[str] = None,
+    rejected_counts: Optional[dict[int, int]] = None,
+) -> dict:
+    """分析每件单品在衣橱里的依赖度（核心骨干 / 常用主力 / 可有可无 / 基本闲置 / 非本季）。"""
+    base_n, total_variants = closet.core_and_variant(temp, occasion)
+    cur_counts = participating_counts(closet, temp, occasion)
+    band_counts = {t: participating_counts(closet, t, occasion) for t in _SEASON_SCAN_TEMPS}
+
+    slot_cands = {s: len(closet._candidates(s, temp)) for s in ("L1", "L2", "L3", "L4I", "L4", "L5", "ACC")}
+    rej = rejected_counts or {}
+
+    best_l1 = max((rules.warmth(x) for x in closet._candidates("L1", temp) if rules.TAG_SOLO not in rules.item_tags(x)), default=0.0)
+    best_l2 = max((rules.warmth(x) for x in closet._candidates("L2", temp)), default=0.0)
+    best_l3 = max((rules.warmth(x) for x in closet._candidates("L3", temp)), default=0.0)
+
+    def _max_warmth_with(item: dict) -> float:
+        w = rules.warmth(item)
+        if rules.TAG_SOLO in rules.item_tags(item):
+            return w
+        sl = item["slot"]
+        if sl == "L1":
+            return w + best_l2 + best_l3
+        if sl == "L2":
+            return w + best_l1 + best_l3
+        if sl == "L3":
+            return w + best_l1 + best_l2
+        return w
+
+    rows: list[dict] = []
+    summary = {"core": 0, "regular": 0, "standby": 0, "replaceable": 0, "unused": 0, "off_season": 0, "total": len(closet.items)}
+
+    for it in closet.items:
+        iid = int(it["id"])
+        cur_hits = cur_counts.get(iid, 0)
+        cur_delta = delta_n(closet, it, temp, occasion, base_n) if cur_hits > 0 else 0
+        cur_pct = round(cur_delta / base_n * 100, 1) if base_n > 0 else 0.0
+        var_pct = round(cur_hits / total_variants * 100, 1) if total_variants > 0 else 0.0
+        active_bands = [t for t in _SEASON_SCAN_TEMPS if band_counts[t].get(iid, 0) > 0]
+        season_hits = sum(band_counts[t].get(iid, 0) for t in _SEASON_SCAN_TEMPS)
+        rejects = int(rej.get(iid, 0) or 0)
+        is_layering = it["slot"] in ("L1", "L2", "L4I") or rules.TAG_INNER in rules.item_tags(it)
+
+        if season_hits == 0:
+            tier, label = "unused", "基本闲置"
+            reason = "全年各温区都搭不上，可考虑精简或检查温度/领型属性"
+        elif cur_hits == 0:
+            tmin, tmax = it.get("temp_min"), it.get("temp_max")
+            in_span = (tmin is None or temp >= tmin) and (tmax is None or temp <= tmax)
+            if in_span:
+                tier = "standby"
+                need = closet.comfort - temp
+                max_w = _max_warmth_with(it)
+                if it["slot"] in ("L1", "L2", "L3") and max_w < need:
+                    short = round(need - max_w, 1)
+                    wear_from = int(-(-(closet.comfort - max_w) // 1))
+                    label = "今日偏薄"
+                    reason = f"适用 {tmin}~{tmax}℃，在 {temp:g}℃ 下叠满保暖 {max_w:g}℃（差 {short:g}℃），{wear_from}℃ 以上可穿"
+                else:
+                    label = "今日暂歇"
+                    reason = f"适用 {tmin}~{tmax}℃，当前条件下暂未配成整套"
+            else:
+                gap = (tmin - temp) if (tmin is not None and temp < tmin) else ((temp - tmax) if (tmax is not None and temp > tmax) else 0)
+                if gap < 5:
+                    tier = "standby"
+                    if tmin is not None and temp < tmin:
+                        label = "今日偏冷"
+                        reason = f"适用 {tmin}~{tmax}℃，仅差 {gap:g}℃，回暖到 {tmin}℃ 就能穿"
+                    else:
+                        label = "今日偏热"
+                        reason = f"适用 {tmin}~{tmax}℃，仅差 {gap:g}℃，降温到 {tmax}℃ 就能穿"
+                else:
+                    tier, label = "off_season", "非本季"
+                    reason = f"适用 {tmin}~{tmax}℃，与当前 {temp:g}℃ 相差 {gap:g}℃，换季可放入衣橱"
+        elif rejects >= 3 and cur_delta == 0 and var_pct < 10.0:
+            tier, label = "unused", "可精简"
+            reason = f"不喜欢 {rejects} 次且极少用到，可考虑精简"
+        elif (
+            cur_pct >= 20.0
+            or (cur_delta > 0 and slot_cands.get(it["slot"], 9) <= 2 and cur_pct >= 12.0)
+            or (is_layering and var_pct >= 35.0 and rejects == 0)
+        ):
+            tier, label = "core", "离不了"
+            reason = (
+                f"核心骨干：离了它会少 {cur_pct:g}% 的穿法（−{cur_delta} 套）"
+                if cur_delta > 0
+                else f"高频打底/叠穿骨干：出现在 {var_pct:g}% 的搭配里（{cur_hits} 种）"
+            )
+        elif (cur_delta > 0 and not (cur_pct < 5.0 and rejects >= 1)) or (
+            is_layering and var_pct >= 8.0 and rejects < 2
+        ):
+            tier, label = "regular", "常用主力"
+            reason = (
+                f"主力单品：支撑 {cur_delta} 套穿法（占比 {cur_pct:g}%）"
+                if cur_delta > 0
+                else f"常用打底/叠穿件：参与 {var_pct:g}% 的叠穿（{cur_hits} 种）"
+            )
+        else:
+            tier, label = "replaceable", "可有可无"
+            reason = (
+                f"替代品很多，当前仅参与 {var_pct:g}% 的搭配"
+                if (var_pct > 0 and cur_delta == 0)
+                else "存在感很低，拿掉几乎不影响穿法"
+            )
+
+        summary[tier] += 1
+        rows.append({
+            "id": iid,
+            "name": it["name"],
+            "slot": it["slot"],
+            "category": it.get("category"),
+            "color_main": it.get("color_main"),
+            "color_hex": it.get("color_hex"),
+            "img_display": it.get("img_display"),
+            "temp_min": it.get("temp_min"),
+            "temp_max": it.get("temp_max"),
+            "wear_count": it.get("wear_count") or 0,
+            "reject_count": rejects,
+            "cur_delta": cur_delta,
+            "cur_pct": cur_pct,
+            "var_hits": cur_hits,
+            "var_pct": var_pct,
+            "active_bands": active_bands,
+            "season_hits": season_hits,
+            "tier": tier,
+            "tier_label": label,
+            "reason": reason,
+            "suggest_store": tier in ("off_season", "unused"),
+        })
+
+    order = {"core": 0, "regular": 1, "standby": 2, "replaceable": 3, "unused": 4, "off_season": 5}
+    rows.sort(key=lambda r: (
+        order.get(r["tier"], 9),
+        max(r["cur_pct"], r["var_pct"]) if r["tier"] == "replaceable" else -max(r["cur_pct"], r["var_pct"]),
+        r["id"],
+    ))
+    return {"summary": summary, "items": rows}
+
+
+def gap_analysis(
+    closet: Closet,
+    temp: float,
+    occasion: Optional[str] = None,
+    dep_items: Optional[list[dict]] = None,
+) -> list[dict]:
+    """诊断四季温区断层、单点强依赖风险与部位短板，告诉用户还缺什么衣服。"""
+    gaps: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(severity: str, title: str, detail: str, slot: str = "") -> None:
+        key = (slot, title)
+        if key in seen:
+            return
+        seen.add(key)
+        gaps.append({"severity": severity, "title": title, "detail": detail, "slot": slot})
+
+    # 1. 全年各温区覆盖检查
+    for t in TEMP_BANDS:
+        band = _TEMP_BAND_LABEL.get(t, f"{t}℃")
+        cores = closet.count_cores(t, occasion)
+        if cores == 0:
+            diag = closet.diagnose(t, occasion)
+            kind = diag.get("kind")
+            if kind == "too_cold":
+                add("high", f"{band}（{t}℃）缺保暖外套", diag.get("hint") or "上装总保暖值不够。", "L3")
+            elif kind == "missing_layer":
+                blocked = diag.get("blocked") or []
+                names = "/".join(SLOT_LABEL.get(s, s) for s in blocked) or "关键单品"
+                add("high", f"{band}（{t}℃）缺{names}", diag.get("hint") or "该温度下关键层没有合格单品。", blocked[0] if blocked else "")
+            else:
+                add("medium", f"{band}（{t}℃）暂时搭不出来", diag.get("hint") or "当前条件下没有合法组合。", "")
+        elif cores <= 5:
+            req_slots, _, _ = layer_plan(t)
+            counts = [(s, len(closet._candidates(s, t))) for s in req_slots]
+            min_slot, min_cnt = min(counts, key=lambda x: x[1])
+            add(
+                "medium",
+                f"{band}（{t}℃）穿法偏少（仅 {cores} 套）",
+                f"该温度下「{SLOT_LABEL.get(min_slot, min_slot)}」只有 {min_cnt} 件可选，补 1 件即可明显放大搭配数。",
+                min_slot,
+            )
+
+    # 2. 当前温度单点强依赖风险
+    if dep_items:
+        top = max(dep_items, key=lambda r: r.get("cur_pct", 0))
+        if top.get("cur_pct", 0) >= 45.0:
+            sn = SLOT_LABEL.get(top["slot"], top["slot"])
+            add(
+                "medium",
+                f"当前过于依赖「{top['name']}」",
+                f"这一件就撑起了 {top['cur_pct']:g}% 的穿法，洗了或穿腻容易断档，建议补 1 件同部位（{sn}）百搭替换款。",
+                top["slot"],
+            )
+
+    # 3. 部位配比短板（乘数瓶颈）
+    tops = sum(len(closet._candidates(s, temp)) for s in ("L1", "L2", "L3"))
+    bottoms = len(closet._candidates("L4", temp))
+    shoes = len(closet._candidates("L5", temp))
+    if tops >= 6 and 0 < shoes <= 2:
+        add("low", "鞋子偏少，补 1 双收益最高", f"当前有 {tops} 件上衣但仅 {shoes} 双鞋可搭，多 1 双百搭鞋能成倍增加穿法。", "L5")
+    if tops >= 6 and 0 < bottoms <= 2:
+        add("low", "下装偏少，补 1 条收益最高", f"当前有 {tops} 件上衣但仅 {bottoms} 条下装可搭，补一条中性色基础裤/裙最划算。", "L4")
+    if len(closet.by_slot.get("L3") or []) == 0:
+        add("medium", "衣橱还没有外层外套", "早晚温差大或降温时没有外层可叠穿，建议补一件百搭外套。", "L3")
+
+    sev_rank = {"high": 0, "medium": 1, "low": 2}
+    gaps.sort(key=lambda g: sev_rank.get(g["severity"], 9))
+    return gaps[:6]

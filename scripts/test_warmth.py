@@ -241,74 +241,60 @@ def test_comfort_is_live() -> None:
 # ══════════════════════════════════════════════
 
 def test_persisted() -> None:
-    head("⑥ 保暖值落库：列在、品类默认值齐、老数据被回填")
+    head("⑥ 保暖值落库：列在、品类默认值齐、老数据被回填（隔离临时库）")
 
-    conn = db.get_conn()
-    try:
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(items)")}
-        ok("warmth" in cols, "items 表有 warmth 列（少一次 ALTER 就永远读不到）")
+    import tempfile
+    from app.models import insert_item
 
-        from app.main import ITEM_FIELDS
-        ok("warmth" in ITEM_FIELDS,
-           "warmth 在 Pydantic 模型里声明了（否则 _insert 会静默丢掉它）")
+    orig_data, orig_db, orig_img = db.DATA_DIR, db.DB_PATH, db.IMG_DIR
+    with tempfile.TemporaryDirectory() as tmp:
+        td = Path(tmp)
+        db.DATA_DIR = td
+        db.DB_PATH = td / "closet.db"
+        db.IMG_DIR = td / "images"
+        db.init_db()
 
-        ok("warmth" in graph._FP_FIELDS,
-           "warmth 在 _FP_FIELDS 里（否则改了保暖值搭配不变 —— 老坑）")
-
-        total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-        missing = conn.execute(
-            "SELECT COUNT(*) FROM items WHERE warmth IS NULL").fetchone()[0]
-        ok(total == 0 or missing == 0,
-           f"在库 {total} 件都有保暖值（缺 {missing} 件）—— 老库靠启动时回填")
-
-        # ⚠️ 这里原来断言「库里每一件的 warmth 都等于品类默认值」—— **写错了**。
-        #
-        # `_backfill_warmth` 的口径是 `WHERE warmth IS NULL`：只补空的，
-        # **不覆盖用户改过的**（见 db.py 里那个函数的 docstring）。也就是说
-        # 「某件 ≠ 品类默认值」本来就是**合法状态**，那正是"用户去「改字段」里
-        # 把保暖值调过了"的样子。断言"全部相等"等于把用户的权利当成异常：
-        # 用户一改那件三合一冲锋衣（夹克默认 3 → 1），这个自检就红，
-        # 而代码和数据都没错。2026-09-27 真的红了一次，排查了半天才发现是断言的问题。
-        #
-        # 换成两条更准确、同时也**更强**的断言：
-        #   ① 真回填测试（以前根本没人钉过"只补 NULL、不覆盖"这个语义）
-        #   ② 不一致的只能是**个别件**（大面积不一致 = 回填压根没跑）
-        diff = []
-        for r in conn.execute("SELECT id, name, category, warmth FROM items"):
-            want = catalog.CATEGORY_DEFAULTS.get(r["category"], {}).get("warmth")
-            if want is not None and r["warmth"] != want:
-                diff.append((r["name"], r["warmth"], want))
-        ok(len(diff) <= 3,
-           f"与品类默认值不同的只有个别件（= 用户手动调过的），实际 {len(diff)} 件："
-           f"{diff or '无'}")
-
-        # ① 回填语义 = **只补 NULL，不覆盖已有值**。
-        # 全程在同一个事务里，最后 ROLLBACK —— 绝不许往真实衣橱里留探针件。
-        conn.rollback()                      # 先确保不残留在别的事务里
-        conn.execute("BEGIN")
+        conn = db.get_conn()
         try:
-            conn.execute(
-                "INSERT INTO items (name, category, slot, stage, status, warmth) "
-                "VALUES ('__backfill_probe__', '夹克', 'L3', 'owned', 'in_wardrobe', NULL)")
-            rid = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            cols = {r["name"] for r in conn.execute("PRAGMA table_info(items)")}
+            ok("warmth" in cols, "items 表有 warmth 列（少一次 ALTER 就永远读不到）")
+
+            from app.main import ITEM_FIELDS
+            ok("warmth" in ITEM_FIELDS,
+               "warmth 在 Pydantic 模型里声明了（否则 _insert 会静默丢掉它）")
+
+            ok("warmth" in graph._FP_FIELDS,
+               "warmth 在 _FP_FIELDS 里（否则改了保暖值搭配不变 —— 老坑）")
+
+            # 写入两条：一条 NULL（模拟老库），一条用户自定义值 1（不能被回填覆盖）
+            id_null = insert_item(conn, {
+                "name": "夹克-待回填", "category": "夹克", "slot": "L3",
+                "stage": "owned", "status": "in_wardrobe", "warmth": None,
+            })
+            id_custom = insert_item(conn, {
+                "name": "三合一冲锋衣-手调", "category": "夹克", "slot": "L3",
+                "stage": "owned", "status": "in_wardrobe", "warmth": 1,
+            })
+            conn.commit()
 
             db._backfill_warmth(conn)
-            got = conn.execute("SELECT warmth FROM items WHERE id = ?", (rid,)).fetchone()[0]
+            conn.commit()
+
+            got = conn.execute("SELECT warmth FROM items WHERE id = ?", (id_null,)).fetchone()[0]
             ok(got == catalog.CATEGORY_DEFAULTS["夹克"]["warmth"],
                f"NULL 的保暖值会被回填成品类默认值（夹克 NULL → {got}）")
 
-            conn.execute("UPDATE items SET warmth = 1 WHERE id = ?", (rid,))
-            db._backfill_warmth(conn)
-            keep = conn.execute("SELECT warmth FROM items WHERE id = ?", (rid,)).fetchone()[0]
+            keep = conn.execute("SELECT warmth FROM items WHERE id = ?", (id_custom,)).fetchone()[0]
             ok(keep == 1,
-               "回填**不覆盖**已有值（用户改过的不许被冲掉）—— 这正是那件夹克的处境")
+               "回填**不覆盖**已有值（用户改过的不许被冲掉）")
+
+            total = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+            missing = conn.execute("SELECT COUNT(*) FROM items WHERE warmth IS NULL").fetchone()[0]
+            ok(total == 2 and missing == 0,
+               f"回填后在库 {total} 件都有保暖值（缺 {missing} 件）")
         finally:
-            conn.execute("ROLLBACK")
-            gone = conn.execute(
-                "SELECT COUNT(*) FROM items WHERE name = '__backfill_probe__'").fetchone()[0]
-            ok(gone == 0, "探针件已回滚，真实衣橱里一件都没多")
-    finally:
-        conn.close()
+            conn.close()
+            db.DATA_DIR, db.DB_PATH, db.IMG_DIR = orig_data, orig_db, orig_img
 
     tops = [c for s, cs in catalog.CATEGORIES.items()
             if s in rules.TOP_SLOTS for c in cs]
@@ -321,22 +307,20 @@ def test_persisted() -> None:
 
 
 # ══════════════════════════════════════════════
-# ⑦ 真实衣橱：空态必须说得出原因
+# ⑦ 夹具衣橱：空态必须说得出原因
 # ══════════════════════════════════════════════
 
 def test_real_closet_gap() -> None:
-    head("⑦ 真实衣橱：不够暖的时候要说得清（不是「算错了」）")
+    head("⑦ 夹具衣橱：不够暖的时候要说得清（不是「算错了」）")
 
-    conn = db.get_conn()
-    try:
-        items = db.load_items(conn, "owned")
-    finally:
-        conn.close()
-    if len(items) < 6:
-        print("     单品太少，跳过")
-        return
-
-    closet = graph.Closet(items, comfort=prefs.comfort())
+    items = [
+        mk(1, "L1", 1, 10, 34, thickness=2),
+        mk(2, "L2", 4, 5, 22, thickness=3),
+        mk(3, "L3", 4, 0, 22, thickness=4),
+        mk(4, "L4", 0, -5, 32, thickness=3),
+        mk(5, "L5", 0, -5, 32, thickness=3),
+    ]
+    closet = graph.Closet(items, comfort=22.0)
     best = closet.max_top_warmth()
     limit = rules.comfort_of(closet.comfort) - best
     print(f"     上装叠满的保暖值 {best:g}℃，舒适线 {rules.comfort_of(closet.comfort):g}℃ "

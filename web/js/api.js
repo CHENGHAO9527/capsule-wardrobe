@@ -1,5 +1,24 @@
 /* 共享工具：API 调用 + 元数据 + 渲染帮手 */
 
+const _READONLY_POST_PREFIXES = [
+  '/api/plan',
+  '/api/sets/evaluate',
+  '/api/photos/prepare',
+  '/api/vision/test',
+  '/api/maintenance/cleanup',
+  '/api/prebuy/',
+];
+
+function getClosetRev() {
+  try { return localStorage.getItem('capsule.rev') || '0'; }
+  catch (e) { return '0'; }
+}
+
+function bumpClosetRev() {
+  try { localStorage.setItem('capsule.rev', String(Date.now())); } catch (e) {}
+  try { sessionStorage.removeItem('capsule.meta.v1'); } catch (e) {}
+}
+
 const API = {
   async req(method, path, body) {
     const opt = { method, headers: {} };
@@ -15,6 +34,9 @@ const API = {
       const msg = (data && data.detail) ? data.detail : ('请求失败 ' + res.status);
       throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
     }
+    if (method !== 'GET' && !_READONLY_POST_PREFIXES.some(p => path.startsWith(p))) {
+      bumpClosetRev();
+    }
     return data;
   },
   get(p) { return this.req('GET', p); },
@@ -25,7 +47,21 @@ const API = {
 
 let META = null;
 async function loadMeta() {
-  if (!META) META = await API.get('/api/meta');
+  if (META) return META;
+  try {
+    const raw = sessionStorage.getItem('capsule.meta.v1');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.data && (Date.now() - parsed.ts) < 10 * 60 * 1000) {
+        META = parsed.data;
+        return META;
+      }
+    }
+  } catch (e) {}
+  META = await API.get('/api/meta');
+  try {
+    sessionStorage.setItem('capsule.meta.v1', JSON.stringify({ ts: Date.now(), data: META }));
+  } catch (e) {}
   return META;
 }
 
@@ -38,8 +74,8 @@ function esc(s) {
 }
 
 function slotName(slot) {
-  // 和 catalog.SLOT_NAMES 保持一致。**加槽位时这里也要跟着加** ——
-  // 漏了不会报错，只会在界面上原样显示 "L4I"。
+  if (META && META.slots && META.slots[slot]) return META.slots[slot];
+  // 元数据未加载前的兜底映射（与 catalog.SLOT_NAMES 保持一致）
   const m = { L1: '内搭', L2: '中间层', L3: '外层', L4I: '内穿下装',
               L4: '下装', L5: '鞋', ACC: '配饰' };
   return m[slot] || slot;
@@ -249,13 +285,108 @@ document.addEventListener('click', (e) => {
   if (lbl) lbl.textContent = thickWord(raw.value);
 });
 
-/* 顶栏右上角的设置入口，每个页面自动注入。
-   api.js 在 body 末尾加载，此时 .topbar 已经存在。 */
-(function injectGear() {
-  if (location.pathname === '/settings') return;
-  const bar = document.querySelector('.topbar');
-  if (bar && !bar.querySelector('.gear')) {
-    bar.insertAdjacentHTML('beforeend',
-      '<a class="gear" href="/settings" title="接模型 · 设置">设置</a>');
+/* ── 主题管理（浅色 / 深色 / 跟随系统）── */
+const THEME_KEY = 'capsule.theme';
+
+function getThemePref() {
+  try {
+    const v = localStorage.getItem(THEME_KEY);
+    return (v === 'light' || v === 'dark') ? v : 'auto';
+  } catch (e) {
+    return 'auto';
   }
+}
+
+function effectiveTheme() {
+  const pref = getThemePref();
+  if (pref === 'light' || pref === 'dark') return pref;
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  return 'light';
+}
+
+function syncThemeUi() {
+  const eff = effectiveTheme();
+  const pref = getThemePref();
+  const btn = typeof document !== 'undefined' && document.querySelector('#themeToggle');
+  if (btn) {
+    const isDark = eff === 'dark';
+    const sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+    const moon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>';
+    btn.innerHTML = (isDark ? sun : moon) + `<span>${isDark ? '浅色' : '深色'}</span>`;
+    if (btn.setAttribute) {
+      btn.setAttribute('aria-label', isDark ? '切换到浅色模式' : '切换到深色模式');
+      btn.setAttribute('title', isDark ? '切换到浅色模式' : '切换到深色模式');
+    }
+  }
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-theme-pick]').forEach(el => {
+      if (el.classList && el.dataset) {
+        el.classList.toggle('on', el.dataset.themePick === pref);
+      }
+    });
+  }
+}
+
+function applyTheme(pref) {
+  if (typeof document !== 'undefined' && document.documentElement) {
+    const root = document.documentElement;
+    if (pref === 'light' || pref === 'dark') {
+      if (root.setAttribute) root.setAttribute('data-theme', pref);
+      else if (root.dataset) root.dataset.theme = pref;
+    } else {
+      if (root.removeAttribute) root.removeAttribute('data-theme');
+      else if (root.dataset) delete root.dataset.theme;
+    }
+  }
+  syncThemeUi();
+}
+
+function setThemePref(pref) {
+  const next = (pref === 'light' || pref === 'dark') ? pref : 'auto';
+  try {
+    if (next === 'auto') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, next);
+  } catch (e) {}
+  applyTheme(next);
+}
+
+/* 顶栏右上角的主题切换 + 设置入口，每个页面自动注入。
+   api.js 在 body 末尾加载，此时 .topbar 已经存在。 */
+(function injectTopbarActions() {
+  const bar = typeof document !== 'undefined' && document.querySelector('.topbar');
+  if (bar) {
+    let acts = bar.querySelector('.topbar-acts');
+    if (!acts) {
+      acts = document.createElement('div');
+      acts.className = 'topbar-acts';
+      bar.appendChild(acts);
+    }
+    if (!acts.querySelector('#themeToggle')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-btn';
+      btn.id = 'themeToggle';
+      btn.addEventListener('click', () => {
+        setThemePref(effectiveTheme() === 'dark' ? 'light' : 'dark');
+      });
+      acts.appendChild(btn);
+    }
+    const path = (typeof location !== 'undefined' && location.pathname) || '';
+    if (path !== '/settings' && !bar.querySelector('.gear')) {
+      const gear = document.createElement('a');
+      gear.className = 'gear';
+      gear.href = '/settings';
+      gear.title = '设置';
+      gear.textContent = '设置';
+      acts.appendChild(gear);
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onMq = () => { if (getThemePref() === 'auto') syncThemeUi(); };
+    if (mq && typeof mq.addEventListener === 'function') mq.addEventListener('change', onMq);
+  }
+  applyTheme(getThemePref());
 })();

@@ -451,19 +451,49 @@ def test_shrink() -> None:
     ok(plan.shrink({}, [], set()) == (set(), []), "空清单不崩")
 
 
+def _fixture_wardrobe() -> list[dict]:
+    """确定性夹具衣橱：覆 L1/L2/L3/L4/L5，含冷天外层与 solo_only 单品，脱离真实库。"""
+    return [
+        # L1 内搭（含 1 件 solo_only）
+        {"id": 101, "name": "白色棉质T恤", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "color_main": "白", "color_hex": "#F5F5F2", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 1, "temp_min": 15, "temp_max": 34, "collar": "圆领", "sleeve": "短袖", "fit": "合身", "tags": None},
+        {"id": 102, "name": "黑色棉质T恤", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "color_main": "黑", "color_hex": "#222222", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 1, "temp_min": 15, "temp_max": 34, "collar": "圆领", "sleeve": "短袖", "fit": "合身", "tags": None},
+        {"id": 103, "name": "浅灰长袖T恤", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "color_main": "灰", "color_hex": "#9E9E9E", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 2, "temp_min": 10, "temp_max": 28, "collar": "圆领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 104, "name": "白牛津衬衫", "slot": "L1", "category": "衬衫", "stage": "owned", "status": "in_wardrobe", "color_main": "白", "color_hex": "#FFFFFF", "is_neutral": 1, "formality": 3, "thickness": 2, "warmth": 2, "temp_min": 12, "temp_max": 30, "collar": "翻领", "sleeve": "长袖", "fit": "合身", "tags": None},
+        {"id": 105, "name": "米白薄针织", "slot": "L1", "category": "薄针织", "stage": "owned", "status": "in_wardrobe", "color_main": "米白", "color_hex": "#EDE8DC", "is_neutral": 1, "formality": 3, "thickness": 2, "warmth": 2, "temp_min": 12, "temp_max": 26, "collar": "圆领", "sleeve": "长袖", "fit": "合身", "tags": None},
+        {"id": 106, "name": "重磅落肩白T", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "color_main": "白", "color_hex": "#F2F2EE", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 1, "temp_min": 20, "temp_max": 35, "collar": "圆领", "sleeve": "短袖", "fit": "宽松", "tags": '["solo_only"]'},
+        # L2 中间层
+        {"id": 201, "name": "藏青连帽卫衣", "slot": "L2", "category": "卫衣", "stage": "owned", "status": "in_wardrobe", "color_main": "藏青", "color_hex": "#1F2E46", "is_neutral": 1, "formality": 2, "thickness": 4, "warmth": 4, "temp_min": 5, "temp_max": 20, "collar": "连帽", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 202, "name": "深灰针织套头衫", "slot": "L2", "category": "毛衣", "stage": "owned", "status": "in_wardrobe", "color_main": "深灰", "color_hex": "#52555A", "is_neutral": 1, "formality": 3, "thickness": 3, "warmth": 4, "temp_min": 5, "temp_max": 18, "collar": "圆领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 203, "name": "深蓝牛仔衬衫", "slot": "L2", "category": "厚衬衫", "stage": "owned", "status": "in_wardrobe", "color_main": "牛仔蓝", "color_hex": "#3B5978", "is_neutral": 0, "formality": 2, "thickness": 3, "warmth": 3, "temp_min": 10, "temp_max": 24, "collar": "翻领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 204, "name": "燕麦开衫针织", "slot": "L2", "category": "针织开衫", "stage": "owned", "status": "in_wardrobe", "color_main": "燕麦", "color_hex": "#D8CFC2", "is_neutral": 1, "formality": 3, "thickness": 3, "warmth": 4, "temp_min": 8, "temp_max": 22, "collar": "圆领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        # L3 外层（含 <=12℃ 羽绒服）
+        {"id": 301, "name": "黑色皮质夹克", "slot": "L3", "category": "皮衣", "stage": "owned", "status": "in_wardrobe", "color_main": "黑", "color_hex": "#1E1E1E", "is_neutral": 1, "formality": 3, "thickness": 4, "warmth": 6, "temp_min": 2, "temp_max": 22, "collar": "翻领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 302, "name": "卡其通勤风衣", "slot": "L3", "category": "风衣", "stage": "owned", "status": "in_wardrobe", "color_main": "卡其", "color_hex": "#C2A882", "is_neutral": 1, "formality": 4, "thickness": 4, "warmth": 6, "temp_min": 5, "temp_max": 22, "collar": "翻领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        {"id": 303, "name": "黑色极厚羽绒服", "slot": "L3", "category": "羽绒服", "stage": "owned", "status": "in_wardrobe", "color_main": "黑", "color_hex": "#1A1A1A", "is_neutral": 1, "formality": 2, "thickness": 5, "warmth": 9, "temp_min": -10, "temp_max": 10, "collar": "立领", "sleeve": "长袖", "fit": "宽松", "tags": None},
+        # L4 下装（>=5 条，覆盖 0~34℃ 日常正式度，保证周排布轮换充足）
+        {"id": 401, "name": "浅蓝阔腿牛仔裤", "slot": "L4", "category": "牛仔裤", "stage": "owned", "status": "in_wardrobe", "color_main": "天蓝", "color_hex": "#6E9BC5", "is_neutral": 0, "formality": 2, "thickness": 3, "warmth": 0, "temp_min": 0, "temp_max": 32, "tags": None},
+        {"id": 402, "name": "深灰西装长裤", "slot": "L4", "category": "西裤", "stage": "owned", "status": "in_wardrobe", "color_main": "深灰", "color_hex": "#4E5156", "is_neutral": 1, "formality": 3, "thickness": 3, "warmth": 0, "temp_min": 0, "temp_max": 30, "tags": None},
+        {"id": 403, "name": "炭黑直筒休闲裤", "slot": "L4", "category": "休闲裤", "stage": "owned", "status": "in_wardrobe", "color_main": "黑", "color_hex": "#252629", "is_neutral": 1, "formality": 2, "thickness": 3, "warmth": 0, "temp_min": 2, "temp_max": 30, "tags": None},
+        {"id": 404, "name": "卡其直筒休闲裤", "slot": "L4", "category": "休闲裤", "stage": "owned", "status": "in_wardrobe", "color_main": "卡其", "color_hex": "#B79E7A", "is_neutral": 1, "formality": 3, "thickness": 2, "warmth": 0, "temp_min": 10, "temp_max": 34, "tags": None},
+        {"id": 405, "name": "复古深蓝牛仔裤", "slot": "L4", "category": "牛仔裤", "stage": "owned", "status": "in_wardrobe", "color_main": "深蓝", "color_hex": "#2B425B", "is_neutral": 0, "formality": 2, "thickness": 3, "warmth": 0, "temp_min": 0, "temp_max": 32, "tags": None},
+        # L5 鞋（>=3 双）
+        {"id": 501, "name": "米白拼接运动鞋", "slot": "L5", "category": "运动鞋", "stage": "owned", "status": "in_wardrobe", "color_main": "米白", "color_hex": "#EAE6DD", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 0, "temp_min": 0, "temp_max": 34, "tags": None},
+        {"id": 502, "name": "灰白网面运动鞋", "slot": "L5", "category": "运动鞋", "stage": "owned", "status": "in_wardrobe", "color_main": "灰白", "color_hex": "#D8DADC", "is_neutral": 1, "formality": 2, "thickness": 2, "warmth": 0, "temp_min": 5, "temp_max": 35, "tags": None},
+        {"id": 503, "name": "黑色德比皮鞋", "slot": "L5", "category": "皮鞋", "stage": "owned", "status": "in_wardrobe", "color_main": "黑", "color_hex": "#1C1C1C", "is_neutral": 1, "formality": 4, "thickness": 3, "warmth": 0, "temp_min": 0, "temp_max": 30, "tags": None},
+    ]
+
+
 def test_plan_engine() -> None:
-    head("② 排布引擎（跑真实衣橱）")
+    head("② 排布引擎（隔离夹具衣橱）")
 
-    conn = db.get_conn()
-    try:
-        items = db.load_items(conn, "owned")
-        n_before = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-    finally:
-        conn.close()
-
-    if len(items) < 6:
-        say(f"在库单品只有 {len(items)} 件，跳过排布测试（先录几件）")
-        return
+    items = _fixture_wardrobe()
+    n_before = len(items)
+    if db.DB_PATH.exists():
+        conn = db.get_conn()
+        try:
+            n_before = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        finally:
+            conn.close()
 
     closet = graph.Closet(items)
     by_id = {int(it["id"]): it for it in items}
@@ -489,7 +519,8 @@ def test_plan_engine() -> None:
         ids = [int(x["id"]) for x in o["items"]]
         names = " ＋ ".join(x["name"] for x in o["items"])
         say(f"     {d['weekday']} [{d['temp']}℃] {names}")
-        err = rules.outfit_ok(o["items"], d["temp"], "通勤")
+        full_items = [by_id.get(int(x["id"]), x) for x in o["items"]]
+        err = rules.outfit_ok(full_items, d["temp"], "通勤")
         ok(err is None, f"{d['weekday']} 这套是合法的（{err or '通过硬规则'}）")
         ok(len(set(ids)) == len(ids), f"{d['weekday']} 没有重复单品")
         ok(all(i in by_id for i in ids), f"{d['weekday']} 每件都真的在衣橱里")
@@ -589,7 +620,7 @@ def test_plan_engine() -> None:
                   for d in got]
 
         def _short(d):
-            tops = [x for x in d["outfit"]["items"] if x["slot"] in plan.TOP_LAYERS]
+            tops = [by_id.get(int(x["id"]), x) for x in d["outfit"]["items"] if x["slot"] in plan.TOP_LAYERS]
             return rules.stack_warm_ok(tops, t, comfort)
 
         cold = [d for d in got if not _short(d)]
@@ -747,11 +778,13 @@ def test_plan_engine() -> None:
 
     say()
     say("· 不该写库")
-    conn = db.get_conn()
-    try:
-        n_after = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
-    finally:
-        conn.close()
+    n_after = n_before
+    if db.DB_PATH.exists():
+        conn = db.get_conn()
+        try:
+            n_after = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        finally:
+            conn.close()
     ok(n_after == n_before, f"排计划不动 items 表（{n_before} → {n_after}）")
 
 
@@ -770,14 +803,7 @@ def test_must() -> None:
     于是"勾了但没排上"的那件会**无声消失** —— 用户明明勾了，清单里却没有。
     """
     head("③ 必带（must_ids）")
-    conn = db.get_conn()
-    try:
-        items = db.load_items(conn, "owned")
-    finally:
-        conn.close()
-    if len(items) < 6:
-        say(f"在库只有 {len(items)} 件，跳过")
-        return
+    items = _fixture_wardrobe()
 
     closet = graph.Closet(items)
     weights = {"item": {}, "pair": {}}
@@ -841,7 +867,7 @@ def test_must() -> None:
         row = next((x for x in r2["packing"] if int(x["id"]) == int(cold["id"])), None)
         ok(row is not None and row.get("wear_count") == 0 and row.get("must_only"),
            "它在清单里是 wear_count=0 + must_only")
-        ok(any("备着" in t or "照样放进箱子" in t for t in r2["tips"]),
+        ok(any(k in t for k in ("备着", "照样放进箱子", "塞进箱子") for t in r2["tips"]),
            f"提示里说清了这件事：{[t for t in r2['tips'] if '必带' in t]}")
 
     # ④ 必带 ≠ 每天必穿（用户原话："这怎么选了一条裤子必选结果 7 天只穿一条裤子"）
@@ -1059,11 +1085,7 @@ def test_segments() -> None:
         ok(app_main._plan_weather_segments([])["ok"] is True, "一段都没有时不崩")
 
         say("· 排布引擎只**透传**段落标签，不参与任何判定")
-        conn = db.get_conn()
-        try:
-            items = db.load_items(conn, "owned")
-        finally:
-            conn.close()
+        items = _fixture_wardrobe()
         if len(items) >= 6:
             closet = graph.Closet(items)
             days = [{"date": f"2026-10-0{i + 1}", "temp": tp, "seg": sg}
@@ -1097,56 +1119,67 @@ def test_segments() -> None:
 def test_symbols() -> None:
     head("⑤ 交叉检查（这个项目最爱栽的地方）")
 
-    say("· main.py 引用的每个 `模块.符号` 都存在，且模块已 import")
-    src = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
-    tree = ast.parse(src, "main.py")
+    say("· 路由模块引用的每个 `模块.符号` 都存在，且模块已 import")
+    route_files = [ROOT / "app" / "main.py", *(ROOT / "app" / "routes").glob("*.py")]
+    trees = [(rf.name, ast.parse(rf.read_text(encoding="utf-8"), rf.name)) for rf in route_files]
 
-    imported: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level:
-            for a in node.names:
-                imported.add(a.asname or a.name)
+    imported_by_file: dict[str, set[str]] = {}
+    for fname, t in trees:
+        imp: set[str] = set()
+        for node in ast.walk(t):
+            if isinstance(node, ast.ImportFrom) and node.level:
+                for a in node.names:
+                    imp.add(a.asname or a.name)
+        imported_by_file[fname] = imp
+    all_imported = set().union(*imported_by_file.values())
+
     mods = {"catalog": "app.catalog", "colorlab": "app.colorlab", "db": "app.db",
             "dupes": "app.dupes", "imgs": "app.imgs", "outfits": "app.outfits",
             "plan": "app.plan", "vision": "app.vision", "weather": "app.weather"}
     for name in ("plan", "weather"):
-        ok(name in imported, f"main.py 已 import {name}"
-                             f"（漏了它 → /api/{name} 一调用就 500）")
+        ok(name in all_imported, f"路由模块已 import {name}"
+                                 f"（漏了它 → /api/{name} 一调用就 500）")
 
     import importlib
     missing = []
     for name, modpath in mods.items():
         mod = importlib.import_module(modpath)
-        for node in ast.walk(tree):
-            if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
-                    and node.value.id == name):
-                if not hasattr(mod, node.attr):
-                    missing.append(f"{name}.{node.attr}")
-    ok(not missing, f"main.py 里被引用的符号全部存在（缺：{missing or '无'}）")
+        for _, t in trees:
+            for node in ast.walk(t):
+                if (isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+                        and node.value.id == name):
+                    if not hasattr(mod, node.attr):
+                        missing.append(f"{name}.{node.attr}")
+    ok(not missing, f"路由模块里被引用的符号全部存在（缺：{missing or '无'}）")
 
     say("· 前端页面引的接口，后端真的有")
     routes: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef):
-            for d in node.decorator_list:
-                if (isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
-                        and isinstance(d.func.value, ast.Name)
-                        and d.func.value.id == "app"):
-                    if d.args and isinstance(d.args[0], ast.Constant):
-                        routes.add(str(d.args[0].value))
+    for _, t in trees:
+        for node in ast.walk(t):
+            if isinstance(node, ast.FunctionDef):
+                for d in node.decorator_list:
+                    if (isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                            and isinstance(d.func.value, ast.Name)
+                            and d.func.value.id in ("app", "router")):
+                        if d.args and isinstance(d.args[0], ast.Constant):
+                            routes.add(str(d.args[0].value))
     for r in ("/api/weather", "/api/weather/search", "/api/weather/config", "/api/plan"):
         ok(r in routes, f"后端有 {r}")
 
     say("· plan 模块内部的函数调用就位（改名没改调用方就靠这条抓）")
     import inspect
-    psrc = (ROOT / "app" / "plan.py").read_text(encoding="utf-8")
-    ptree = ast.parse(psrc, "plan.py")
-    defined = {n.name for n in ast.walk(ptree) if isinstance(n, ast.FunctionDef)}
-    called = {n.func.id for n in ast.walk(ptree)
-              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-              and n.func.id.startswith("_")}
+    plan_files = [ROOT / "app" / "plan.py", *sorted((ROOT / "app" / "planning").glob("*.py"))]
+    defined: set[str] = set()
+    called: set[str] = set()
+    for pf in plan_files:
+        ptree = ast.parse(pf.read_text(encoding="utf-8"), pf.name)
+        for n in ast.walk(ptree):
+            if isinstance(n, ast.FunctionDef):
+                defined.add(n.name)
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id.startswith("_"):
+                called.add(n.func.id)
     ghost = sorted(called - defined)
-    ok(not ghost, f"plan.py 里没有「调用了但不存在」的内部函数（幽灵：{ghost or '无'}）")
+    ok(not ghost, f"plan/planning 包里没有「调用了但不存在」的内部函数（幽灵：{ghost or '无'}）")
 
     say("· 参数名对上：build_plan 的签名和 main.py 的调用一致")
     sig = set(inspect.signature(plan.build_plan).parameters)

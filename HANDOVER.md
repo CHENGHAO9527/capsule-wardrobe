@@ -35,9 +35,10 @@ python scripts/serve.py          # 或 Windows 双击 start.bat
 
 | 路径 | 是什么 | 能不能动 |
 | --- | --- | --- |
-| `app/` | 后端。`main.py` 是路由，`engine/graph.py` 是组合图，`outfits.py` 是推荐 | 核心 |
+| `app/` | 后端。`models.py` 是单品 Schema，`state.py` 管 SQLite 状态，`routes/` 按领域拆路由，`main.py` 组装入口，`engine/graph.py` 是组合图，`outfits.py` 是推荐 | 核心 |
 | `web/` | 前端。7 个页面 + `css/app.css`（全站共用一份样式）+ `js/api.js` | 核心 |
-| `scripts/` | 启停、自检、发布、备份等工具。**`scripts/test_*.py` 和 `check*.mjs` 是自检** | 核心 |
+| `tests/` | 隔离单元测试（`unittest`，覆盖 Schema 一致性、SQLite 状态、按需落库、图片清理等） | 核心 |
+| `scripts/` | 启停、自检、发布、备份等工具。**`scripts/run_tests.py` 为统一测试入口** | 核心 |
 | `docs/` | 设计文档、算法流程、界面版本、对话实录 | 只读参考 |
 | `data/` | **运行时状态**：数据库、照片、各种 json 状态。**不进 git** | 会被程序写 |
 | `llm.json` | 模型配置，**含明文 Key**。**不进 git** | 见第 5 节 |
@@ -96,17 +97,14 @@ python scripts/set_gate_password.py --off    # 关掉
 
 ## 6. 数据在哪 / 怎么备份 / 怎么迁移
 
-全部在 `data/`：
+全部在 `data/`（云端部署时以云端 `data/` 为单一数据源）：
 
 ```
-data/closet.db      所有衣服、搭配、反馈（SQLite）
-data/images/        照片（原图 + 归一化后的）
-data/prefs.json     舒适线（这个人怕不怕冷）
-data/laundry.json   今天洗了的件
-data/kit.json       旅行模式：这趟带了哪几件
-data/avoid.json     今天"不喜欢"的件（跨天自动作废）
-data/feel.json      冷/热反馈记录
+data/closet.db      所有衣服、搭配、反馈 + settings 状态（prefs/laundry/kit/avoid/feel，SQLite 单库）
+data/images/        照片（原图 + 归一化后的；支持安全孤儿清理）
 ```
+
+> 兼容提示：`prefs.json / laundry.json / kit.json / avoid.json / feel.json` 若仍存在，会在首次读取时自动迁移进 `closet.db` 的 `settings` 表；之后状态统一落在库里，手机与云端备份只需保住 `closet.db` + `images/`。
 
 **备份**：`GET /api/backup`（云上要过口令），或直接拷 `data/`。
 **迁移**：整个 `data/` 拷到新机器同一个位置即可，其余都是代码。
@@ -141,7 +139,10 @@ node scripts/checkcross.mjs       # 跨页一致性
 node scripts/checkhist.mjs        # 历史/时间轴
 node scripts/checkthick.mjs       # 厚度显示
 
-# 自己起临时环境的
+# 统一隔离自检（推荐一键全跑）
+python scripts/run_tests.py
+
+# 自己起临时环境的单项脚本
 python scripts/test_kit.py
 python scripts/test_dislike.py
 python scripts/test_today_ux.py

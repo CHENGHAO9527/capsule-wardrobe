@@ -102,17 +102,21 @@ def test_rules() -> None:
        "层序里 L4I 在 L4 之前（先内后外，『外面还有没有东西』靠这个顺序判）")
 
 
-def test_engine_on_real_closet() -> None:
-    head("③ 跑真实衣橱：核心数一个都不能变")
-    conn = db.get_conn()
-    try:
-        items = db.load_items(conn, "owned")
-    finally:
-        conn.close()
+def _fixture_items() -> list[dict]:
+    return [
+        {"id": 1, "name": "白色T恤", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "temp_min": 10, "temp_max": 34, "formality": 2, "thickness": 2, "warmth": 1, "is_neutral": 1, "color_main": "白", "color_hex": "#F5F5F2", "collar": "圆领", "sleeve": "短袖", "fit": "合身"},
+        {"id": 2, "name": "浅灰长袖T恤", "slot": "L1", "category": "T恤", "stage": "owned", "status": "in_wardrobe", "temp_min": 5, "temp_max": 28, "formality": 2, "thickness": 2, "warmth": 2, "is_neutral": 1, "color_main": "灰", "color_hex": "#9E9E9E", "collar": "圆领", "sleeve": "长袖", "fit": "宽松"},
+        {"id": 3, "name": "藏青连帽卫衣", "slot": "L2", "category": "卫衣", "stage": "owned", "status": "in_wardrobe", "temp_min": 5, "temp_max": 20, "formality": 2, "thickness": 4, "warmth": 4, "is_neutral": 1, "color_main": "藏青", "color_hex": "#1F2E46", "collar": "连帽", "sleeve": "长袖", "fit": "宽松"},
+        {"id": 4, "name": "黑色皮质夹克", "slot": "L3", "category": "皮衣", "stage": "owned", "status": "in_wardrobe", "temp_min": 0, "temp_max": 22, "formality": 3, "thickness": 4, "warmth": 4, "is_neutral": 1, "color_main": "黑", "color_hex": "#1E1E1E", "collar": "翻领", "sleeve": "长袖", "fit": "宽松"},
+        {"id": 5, "name": "深灰西装裤", "slot": "L4", "category": "西裤", "stage": "owned", "status": "in_wardrobe", "temp_min": 0, "temp_max": 32, "formality": 3, "thickness": 3, "warmth": 0, "is_neutral": 1, "color_main": "深灰", "color_hex": "#4E5156"},
+        {"id": 6, "name": "牛仔直筒裤", "slot": "L4", "category": "牛仔裤", "stage": "owned", "status": "in_wardrobe", "temp_min": 0, "temp_max": 32, "formality": 2, "thickness": 3, "warmth": 0, "is_neutral": 0, "color_main": "牛仔蓝", "color_hex": "#4A6B8A"},
+        {"id": 7, "name": "米白运动鞋", "slot": "L5", "category": "运动鞋", "stage": "owned", "status": "in_wardrobe", "temp_min": 0, "temp_max": 34, "formality": 2, "thickness": 2, "warmth": 0, "is_neutral": 1, "color_main": "米白", "color_hex": "#EAE6DD"},
+    ]
 
-    if len(items) < 6:
-        say(f"在库只有 {len(items)} 件，跳过（先录几件）")
-        return
+
+def test_engine_on_real_closet() -> None:
+    head("③ 跑夹具衣橱：核心数一个都不能变")
+    items = _fixture_items()
 
     base = graph.Closet(items)
     withq = graph.Closet(items + [QIUKU])
@@ -152,14 +156,7 @@ def test_engine_on_real_closet() -> None:
 
 def test_plan_uses_it() -> None:
     head("④ 排布层：候选池里有它，而且勾成必带就一定会穿上")
-    conn = db.get_conn()
-    try:
-        items = db.load_items(conn, "owned")
-    finally:
-        conn.close()
-    if len(items) < 6:
-        say("单品太少，跳过")
-        return
+    items = _fixture_items()
 
     closet = graph.Closet(items + [QIUKU])
     weights = {"item": {}, "pair": {}}

@@ -96,6 +96,7 @@ def hue_delta(h1: float, h2: float) -> float:
 
 TAG_SOLO = "solo_only"      # 只能单穿：不能被任何上装盖住
 TAG_INNER = "never_outer"   # 只作内搭：必须被盖住，不能当最外层
+TAG_WINDPROOF = "windproof" # 防风外层：骑车/大风天可作为最外层抗风
 
 # 互斥标签：两个都打上 = 既不能被盖住、又必须被盖住，这件衣服会被夹死，
 # 一条搭配都进不去。前端切换时会自动摘掉另一个。
@@ -108,6 +109,9 @@ TAGS = [
     {"key": TAG_INNER, "name": "只作内搭",
      "desc": "必须被盖住 —— 不会单独作为最外层出现",
      "slots": ["L1", "L2"]},
+    {"key": TAG_WINDPROOF, "name": "防风外层",
+     "desc": "骑车/大风天可作最外层抗风",
+     "slots": ["L2", "L3"]},
 ]
 TAG_NAMES = {t["key"]: t["name"] for t in TAGS}
 
@@ -188,7 +192,7 @@ def r1_same_slot(a: dict, b: dict) -> Optional[str]:
     return None
 
 
-def r2_temp(a: dict, b: dict) -> Optional[str]:
+def r2_temp(a: dict, b: dict, thermal_underlayer: bool = False) -> Optional[str]:
     """R2 两件**都露在外面**时，温度区间必须有交集。
 
     原来的写法是"先把被覆盖层的下限放开到 -99，再取交集" —— 那是给
@@ -202,7 +206,8 @@ def r2_temp(a: dict, b: dict) -> Optional[str]:
     HIDDEN = TOP_SLOTS + ("L4I",)
     if a.get("slot") in HIDDEN or b.get("slot") in HIDDEN:
         return None
-    lo = max(_temp_min(a), _temp_min(b))
+    lo = max(effective_temp_min(a, thermal_underlayer),
+             effective_temp_min(b, thermal_underlayer))
     hi = min(_temp_max(a), _temp_max(b))
     if hi < lo:
         return "温度区间不相交"
@@ -336,12 +341,18 @@ def d7_placket(inner: dict, outer: dict) -> Optional[str]:
 STACK_CHECKS = (d1_thickness, d2_collar, d5_formality_mono, d6_sleeve, d7_placket)
 
 
-def pair_ok(a: dict, b: dict, adjacent: bool = True) -> Optional[str]:
+def pair_ok(a: dict, b: dict, adjacent: bool = True,
+            thermal_underlayer: bool = False) -> Optional[str]:
     """两件能否共存。返回 None 表示通过，否则返回冲突原因。
 
     adjacent=True 表示 a、b 在层序上相邻（会跑叠穿规则）。
     """
-    for check in (r1_same_slot, r2_temp, r3_formality_gap, r4_colors):
+    for check in (
+        r1_same_slot,
+        lambda x, y: r2_temp(x, y, thermal_underlayer=thermal_underlayer),
+        r3_formality_gap,
+        r4_colors,
+    ):
         reason = check(a, b)
         if reason:
             return reason
@@ -356,7 +367,9 @@ def pair_ok(a: dict, b: dict, adjacent: bool = True) -> Optional[str]:
 
 def outfit_ok(path: list[dict], temp: Optional[float] = None,
               occasion: Optional[str] = None,
-              comfort: Optional[float] = None) -> Optional[str]:
+              comfort: Optional[float] = None,
+              commute: str = "drive",
+              thermal_underlayer: bool = False) -> Optional[str]:
     """整套校验（DFS 落叶子时调用）。
 
     补几条成对判定管不到的整体约束：
@@ -365,6 +378,7 @@ def outfit_ok(path: list[dict], temp: Optional[float] = None,
         下半身判自己的双边区间）
       · 场合的正式度许可区间
       · 穿搭标签的层位约束（「只能单穿」不能被盖住 / 「只作内搭」必须被盖住）
+      · 骑车模式下（≤18℃）最外层上装必须抗风，且保暖判定计入早晚风冷
     """
     if not path:
         return "空搭配"
@@ -378,14 +392,31 @@ def outfit_ok(path: list[dict], temp: Optional[float] = None,
         return reason
 
     if temp is not None:
-        bad = [it for it in path if not item_temp_ok(it, temp, path, comfort)]
+        cm = normalize_commute(commute, "drive")
+        adj = temp_adjust(temp, cm)
+        bad = [it for it in path
+               if not item_temp_ok(it, temp, path, comfort,
+                                   commute=cm,
+                                   thermal_underlayer=thermal_underlayer)]
         if bad:
-            # 说清楚是"不适用"还是"不够暖" —— 光看"不适用"用户不知道差在哪
+            outer = _outermost_top(path)
+            if (requires_windproof(temp, cm)
+                    and outer is not None and not is_windproof(outer)):
+                if cm == "bike":
+                    return (f"自行车模式（≤{BIKE_WIND_LINE:g}℃）需要防风层挡风，"
+                            f"「{outer.get('name', '这件')}」不抗风")
+                return (f"电瓶车模式（≤{EBIKE_WIND_LINE:g}℃）最外层需要防风外套，"
+                        f"「{outer.get('name', '这件')}」不抗风")
             tops = [it for it in path if it.get("slot") in TOP_SLOTS]
-            if tops and not stack_warm_ok(tops, temp, comfort):
-                gap = comfort_of(comfort) - temp - stack_warmth(tops)
-                return (f"这套上装不够暖：体感还差 {gap:.0f}℃"
-                        f"（{temp:g}℃ + 保暖 {stack_warmth(tops):g} < "
+            if tops and not stack_warm_ok(tops, temp + adj, comfort):
+                gap = comfort_of(comfort) - (temp + adj) - stack_warmth(tops)
+                adj_txt = ""
+                if adj < 0:
+                    adj_txt = f"（含电瓶车风冷 {adj:g}℃）"
+                elif adj > 0:
+                    adj_txt = f"（已计骑行产热 +{adj:g}℃）"
+                return (f"这套上装不够暖{adj_txt}：体感还差 {gap:.0f}℃"
+                        f"（{temp + adj:g}℃ + 保暖 {stack_warmth(tops):g} < "
                         f"{comfort_of(comfort):g}）")
             return f"「{bad[0].get('name', '某件')}」不适用 {temp}℃"
 
@@ -508,48 +539,177 @@ def _outermost_top(path: list[dict]) -> Optional[dict]:
     return max(tops, key=_layer_index)
 
 
-def item_temp_ok(it: dict, temp: float, path: Optional[list[dict]] = None,
-                 comfort: Optional[float] = None) -> bool:
-    """单件在这一天（这一套）里合适吗。
+# ── 通勤防风（电瓶车 / 自行车三层 / 开车）与秋裤默认放宽口径 ──
+COMMUTE_MODES = ("ebike", "bike", "drive")
+WINDPROOF_CATS = {"皮衣", "夹克", "冲锋衣", "风衣", "大衣", "羽绒服", "西装外套"}
+WINDPROOF_MATERIALS = {"皮革", "皮", "化纤", "羽绒", "尼龙"}
 
-    · 下半身 L4/L5：**双边**校验自己的区间（防"夏天棉裤 / 冬天凉鞋"），
-      但**不参与保暖加总** —— 用户口径："下半身只考虑搭配"。
-    · L4I 秋裤：只校验上限（它永远被外裤盖住，冷不该由它负责）。
-    · 上装：
-        - 会不会太热 —— **只有露在最外面的那件**要满足 `temp ≤ 它的上限`
-        - 够不够暖 —— 在 L1 上做一次整套判定（DFS 时 L1 一定在 path 里）
-    """
+EBIKE_WIND_LINE = 18.0
+EBIKE_WIND_CHILL = 3.0
+RIDE_WIND_LINE = EBIKE_WIND_LINE
+RIDE_WIND_CHILL = EBIKE_WIND_CHILL
+
+BIKE_WIND_LINE = 16.0
+BIKE_HEAT_BONUS = 3.0     # 单程 10 km 持续踩踏产热等效升温
+BIKE_STUFFY_CATS = {"羽绒服", "大衣", "皮衣"}
+BIKE_STUFFY_MATERIALS = {"羽绒", "皮革", "皮"}
+
+THERMAL_DROP = 15
+THERMAL_FLOOR = -10
+NON_THERMAL_CATS = {"短裤", "五分裤", "七分裤"}
+NON_THERMAL_MATERIALS = {"亚麻", "真丝", "雪纺"}
+
+
+def normalize_commute(val, default: str = "drive") -> str:
+    """归一化通勤模式，兼容旧值 'ride' → 'ebike'。"""
+    c = str(val or "").strip().lower()
+    if c == "ride":
+        return "ebike"
+    return c if c in COMMUTE_MODES else default
+
+
+def is_windproof(it: dict) -> bool:
+    """这件上装作为最外层时是否抗风（支持通过防风标签覆盖或外层品类/材质推断）。"""
+    if TAG_WINDPROOF in item_tags(it):
+        return True
+    if it.get("slot") == "L3":
+        if (it.get("category") or "") in WINDPROOF_CATS:
+            return True
+        if (it.get("material") or "") in WINDPROOF_MATERIALS:
+            return True
+    return False
+
+
+def is_bike_shell(it: dict) -> bool:
+    """自行车三层里的「透气防风层」：抗风但不过度厚重闷汗（如冲锋衣/薄夹克/风衣）。"""
+    if not is_windproof(it):
+        return False
+    if (it.get("category") or "") in BIKE_STUFFY_CATS:
+        return False
+    if (it.get("material") or "") in BIKE_STUFFY_MATERIALS:
+        return False
+    if _thickness(it) > 4:
+        return False
+    if (it.get("length_band") or "") in ("长", "及踝"):
+        return False
+    return True
+
+
+def temp_adjust(temp: float, commute: str = "drive") -> float:
+    """通勤体感温度修正：电瓶车吹风降温（-3℃），自行车踩踏产热升温（+3℃），开车 0℃。"""
+    cm = normalize_commute(commute, "drive")
+    if cm == "ebike":
+        return -max(0.0, min(EBIKE_WIND_CHILL, (20.0 - float(temp)) * 1.5))
+    if cm == "bike":
+        return max(0.0, min(BIKE_HEAT_BONUS, (20.0 - float(temp)) * 1.0))
+    return 0.0
+
+
+def wind_chill(temp: float, commute: str = "drive") -> float:
+    """风冷降温幅度（正数）。"""
+    return max(0.0, -temp_adjust(temp, commute))
+
+
+def requires_windproof(temp: float, commute: str = "drive") -> bool:
+    """当前通勤方式与气温下是否要求最外层防风。"""
+    cm = normalize_commute(commute, "drive")
+    if cm == "ebike":
+        return float(temp) <= EBIKE_WIND_LINE
+    if cm == "bike":
+        return float(temp) <= BIKE_WIND_LINE
+    return False
+
+
+def bike_layer_summary(path: list[dict]) -> str:
+    """把自行车三层分工（散热层 / 保温层 / 防风层）拼成简明提示。"""
+    roles = (("L1", "散热层"), ("L2", "保温层"), ("L3", "防风层"))
+    by_slot = {it.get("slot"): it.get("name") for it in path if it.get("slot") in TOP_SLOTS}
+    parts = [f"{label}({by_slot[s]})" for s, label in roles if by_slot.get(s)]
+    return " + ".join(parts)
+
+
+def can_pair_thermal(it: dict) -> bool:
+    """该下装在冷天是否可以靠加秋裤过冬（排除短裤、极薄或亚麻夏裤）。"""
+    if it.get("slot") != "L4":
+        return False
+    if (it.get("category") or "") in NON_THERMAL_CATS:
+        return False
+    if (it.get("length_band") or "") == "短":
+        return False
+    if _thickness(it) < 2:
+        return False
+    if (it.get("material") or "") in NON_THERMAL_MATERIALS:
+        return False
+    return True
+
+
+def effective_temp_min(it: dict, thermal_underlayer: bool = False) -> int:
+    """考虑秋裤放宽后的实际下限温度。"""
+    base = _temp_min(it)
+    if thermal_underlayer and can_pair_thermal(it):
+        return min(base, max(THERMAL_FLOOR, base - THERMAL_DROP))
+    return base
+
+
+def needs_thermal_underlayer(path: list[dict], temp: float,
+                             thermal_underlayer: bool = False) -> bool:
+    """该套搭配是否依赖“加秋裤”才满足当前低温。"""
+    if not thermal_underlayer:
+        return False
+    return any(can_pair_thermal(it) and float(temp) < _temp_min(it) for it in path)
+
+
+def item_temp_ok(it: dict, temp: float, path: Optional[list[dict]] = None,
+                 comfort: Optional[float] = None,
+                 commute: str = "drive",
+                 thermal_underlayer: bool = False) -> bool:
+    """单件在这一天（这一套）里合适吗。"""
     slot = it.get("slot")
     if slot == "L4I":
         return temp <= _temp_max(it)
-    if slot in ("L4", "L5"):
+    if slot == "L4":
+        return effective_temp_min(it, thermal_underlayer) <= temp <= _temp_max(it)
+    if slot == "L5":
         return _temp_min(it) <= temp <= _temp_max(it)
     if slot not in TOP_SLOTS:
         return True
 
+    cm = normalize_commute(commute, "drive")
+    adj = temp_adjust(temp, cm)
     outer = _outermost_top(path or [it])
-    if outer is not None and outer.get("id") == it.get("id") and temp > _temp_max(it):
-        return False                     # 露在外面的那件自己说"这个温度穿我太热"
+    if outer is not None and outer.get("id") == it.get("id"):
+        if cm == "ebike":
+            if (temp + adj) > _temp_max(it):
+                return False
+        elif cm == "bike":
+            tol = 3.0 if is_bike_shell(it) else 0.0
+            if temp > _temp_max(it) + tol:
+                return False
+        else:
+            if temp > _temp_max(it):
+                return False
+        if requires_windproof(temp, cm) and not is_windproof(it):
+            return False
 
     if slot == "L1":
-        return stack_warm_ok(path or [it], temp, comfort)
+        return stack_warm_ok(path or [it], temp + adj, comfort)
     return True
 
 
-def temp_ok(it: dict, temp: float) -> bool:
-    """候选生成阶段的粗筛。**宁松勿紧** —— 精确判定在叶子上（`item_temp_ok`）。
-
-    上装这里**只能**判上限：它到底会不会被盖住、整套够不够暖，要等成型才知道。
-    筛太紧会静默砍掉合法搭配 —— 历史上"8℃ 的 T恤+卫衣+夹克"就是这么被误杀的
-    （卫衣上限 20、下限 5，两道都卡）。所以上装给一条宽上限放行。
-    下半身倒是可以在这里判死：它们的区间与整套无关。
-    """
+def temp_ok(it: dict, temp: float,
+            commute: str = "drive",
+            thermal_underlayer: bool = False) -> bool:
+    """候选生成阶段的粗筛。**宁松勿紧** —— 精确判定在叶子上（`item_temp_ok`）。"""
     slot = it.get("slot")
-    if slot in ("L4", "L5"):
+    if slot == "L4":
+        return effective_temp_min(it, thermal_underlayer) <= temp <= _temp_max(it)
+    if slot == "L5":
         return _temp_min(it) <= temp <= _temp_max(it)
     if slot == "L4I":
         return temp <= _temp_max(it)
-    return temp <= _temp_max(it) + 12
+    cm = normalize_commute(commute, "drive")
+    adj = min(0.0, temp_adjust(temp, cm))
+    return (temp + adj) <= _temp_max(it) + 12
 
 
 def _formality(it: dict) -> int:

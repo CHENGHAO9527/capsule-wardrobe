@@ -126,7 +126,9 @@ def pair_counts(path: list[dict]) -> list[tuple[int, int]]:
 
 def score_outfit(path: list[dict], temp: float, occasion: Optional[str],
                  weights: dict, worn: dict[int, int],
-                 avoid_ids: set[int], rng: random.Random) -> dict:
+                 avoid_ids: set[int], rng: random.Random,
+                 commute: str = "drive",
+                 comfort: Optional[float] = None) -> dict:
     score = BASE_SCORE
     pros: list[str] = []
     cons: list[str] = []
@@ -179,21 +181,35 @@ def score_outfit(path: list[dict], temp: float, occasion: Optional[str],
         if sum(it.get("thickness") or 3 for it in path) <= 8:
             score += 4
 
-    # ── 4 新鲜度（穿过的降权，避免连着好几天同一套）──
+    # ── 4 新鲜度（按层位区分换洗节奏：L1 贴身需换洗；L2/L3/L5 秋冬可连穿；L4 轻度轮换）──
     stale, fresh = [], []
     for it in path:
-        if it["id"] in worn:
-            d = worn[it["id"]]
+        if it["id"] not in worn:
+            continue
+        d = worn[it["id"]]
+        slot = it.get("slot")
+        if slot == "L1":
             if d <= 1:
                 score -= 18
                 fresh.append(it["name"])
-            elif d <= 6:
-                score -= 9
-                fresh.append(it["name"])
-            else:
+            elif d <= 2:
+                score -= 4
+            elif d > 6:
+                stale.append((it["name"], d))
+        elif slot == "L4":
+            if d <= 1:
+                score -= 4
+            elif d <= 3:
+                score -= 2
+            elif d > 6:
+                stale.append((it["name"], d))
+        else:
+            if d <= 1:
+                score -= 2
+            elif d > 6:
                 stale.append((it["name"], d))
     if fresh:
-        cons.append("最近刚穿过：" + "、".join(fresh))
+        cons.append("贴身层昨天穿过：" + "、".join(fresh))
     if stale:
         n, d = stale[0]
         pros.append(f"{n} 已经 {d} 天没穿了")
@@ -224,6 +240,50 @@ def score_outfit(path: list[dict], temp: float, occasion: Optional[str],
     hit = [it["name"] for it in path if it["id"] in avoid_ids]
     if hit:
         score -= 40 * len(hit)
+
+    # ── 7b 自行车 10 公里三层穿衣（散热层 + 保温层 + 透气防风层；阔腿裤因束裤带不降权）──
+    if rules.normalize_commute(commute, "drive") == "bike":
+        outer = rules._outermost_top(path)
+        if outer is not None:
+            if rules.is_bike_shell(outer):
+                score += 14
+                pros.append("透气防风壳，10公里骑行不闷汗")
+            elif (
+                (outer.get("category") or "") in rules.BIKE_STUFFY_CATS
+                or (outer.get("material") or "") in rules.BIKE_STUFFY_MATERIALS
+                or (outer.get("thickness") or 3) >= 5
+            ):
+                score -= 16
+                cons.append("外层偏厚或透气弱，10公里骑行易闷汗")
+            if (outer.get("length_band") or "") in ("长", "及踝"):
+                score -= 10
+                cons.append("衣摆偏长，骑车易卡坐垫")
+
+        for it in path:
+            slot = it.get("slot")
+            if slot == "L1":
+                if (it.get("thickness") or 2) <= 2:
+                    score += 4
+                else:
+                    score -= 6
+                    cons.append("贴身层偏厚，骑行出汗不易散热")
+            elif slot == "L2":
+                if (it.get("category") or "") in ("针织开衫", "厚衬衫", "马甲"):
+                    score += 4
+            elif slot == "L5":
+                cat = it.get("category") or ""
+                if cat == "运动鞋":
+                    score += 6
+                elif cat in ("靴子", "皮鞋"):
+                    score -= 8
+                    cons.append("10公里骑行优先轻便运动鞋")
+
+        # 持续骑行产热明显，穿太暖会捂出一身汗（15℃ 自然倾向 散热层+冲锋衣两层，8~12℃ 再自动叠保温层）
+        eff_temp = float(temp) + rules.temp_adjust(temp, "bike")
+        need = max(0.0, rules.comfort_of(comfort) - eff_temp)
+        excess = rules.stack_warmth(path) - need
+        if excess > 4.0:
+            score -= min(18.0, (excess - 4.0) * 2.5)
 
     # ── 8 抖动：让「换一批」真的有变化 ──
     score += rng.uniform(-3.5, 3.5)
@@ -271,6 +331,9 @@ def recommend(closet: graph.Closet, temp: float, occasion: Optional[str],
     closet.count_paths(temp, occasion, path_hook=hook, limit=enum_limit)
 
     if not collected:
+        if anchor_id is not None:
+            return {"cores": 0, "variants": 0, "candidates": 0, "outfits": [],
+                    "exhausted": False, "truncated": False, "anchor_empty": True}
         return {"cores": cores, "variants": variants, "candidates": cores,
                 "outfits": [], "truncated": False}
 
@@ -291,8 +354,12 @@ def recommend(closet: graph.Closet, temp: float, occasion: Optional[str],
     avoid_ids = avoid_ids or set()
 
     scored = []
+    cm = getattr(closet, "commute", "drive")
     for p in collected:
-        s = score_outfit(p, temp, occasion, weights, worn, avoid_ids, rng)
+        s = score_outfit(
+            p, temp, occasion, weights, worn, avoid_ids, rng,
+            commute=cm, comfort=closet.comfort,
+        )
         scored.append((s["score"], s, p))
     scored.sort(key=lambda x: -x[0])
 
@@ -316,12 +383,26 @@ def recommend(closet: graph.Closet, temp: float, occasion: Optional[str],
             # 批内多样性：一套要跟同批已选的每一套都至少差 2 件
             if any(_too_similar(ids, {it["id"] for it in q["path"]}) for q in out):
                 continue
+            notes = list(s["cons"][:2])
+            if cm == "bike":
+                summary = rules.bike_layer_summary(p)
+                if summary:
+                    notes.insert(0, "三层分工：" + summary)
+            if rules.needs_thermal_underlayer(
+                p, temp, getattr(closet, "thermal_underlayer", False)
+            ):
+                notes.insert(0, "偏冷，长裤里面记得配条秋裤")
+            reason = make_reason(p, s, temp, occasion)
+            if cm == "ebike" and temp <= rules.EBIKE_WIND_LINE and reason.endswith("）"):
+                reason = reason[:-1] + "，电瓶车防风）"
+            elif cm == "bike" and reason.endswith("）"):
+                reason = reason[:-1] + ("，自行车三层）" if temp <= rules.BIKE_WIND_LINE else "，骑行透气）")
             out.append({
                 "score": sc,
                 "path": p,
                 "items": [public_item(it) for it in p],
-                "reason": make_reason(p, s, temp, occasion),
-                "notes": s["cons"][:2],
+                "reason": reason,
+                "notes": notes[:3],
             })
             if len(out) >= n:
                 break
@@ -355,23 +436,66 @@ def public_item(it: dict) -> dict:
 # 落库 / 反馈 / 穿着
 # ══════════════════════════════════════════════
 
+def save_single_outfit(conn, items: list[dict], temp: float,
+                       occasion: Optional[str] = None,
+                       source: str = "local",
+                       score: Optional[float] = None) -> int:
+    """按需落库单套搭配（用于前端未预保存搭配时即时记反馈/体感）。"""
+    cur = conn.execute(
+        "INSERT INTO outfits (date, occasion, temp_actual, source, local_score) "
+        "VALUES (date('now','localtime'), ?, ?, ?, ?)",
+        (occasion, int(round(float(temp))), source, score),
+    )
+    oid = int(cur.lastrowid)
+    for it in items:
+        conn.execute(
+            "INSERT OR IGNORE INTO outfit_items (outfit_id, item_id, slot) VALUES (?,?,?)",
+            (oid, int(it["id"]), str(it["slot"])),
+        )
+    return oid
+
+
 def save_outfits(conn, outfits: list[dict], temp: float, occasion: Optional[str],
                  source: str = "local") -> list[int]:
     ids: list[int] = []
     for o in outfits:
-        cur = conn.execute(
-            "INSERT INTO outfits (date, occasion, temp_actual, source, local_score) "
-            "VALUES (date('now','localtime'), ?, ?, ?, ?)",
-            (occasion, int(temp), source, o.get("score")),
-        )
-        oid = cur.lastrowid
-        for it in o["items"]:
-            conn.execute(
-                "INSERT OR IGNORE INTO outfit_items (outfit_id, item_id, slot) VALUES (?,?,?)",
-                (oid, it["id"], it["slot"]),
+        ids.append(
+            save_single_outfit(
+                conn,
+                o["items"],
+                temp,
+                occasion=occasion,
+                source=source,
+                score=o.get("score"),
             )
-        ids.append(oid)
+        )
     return ids
+
+
+def prune_stale_outfits(conn, keep_days: int = 1, dry_run: bool = False) -> dict:
+    """清理从未穿过且无任何反馈的临时推荐搭配，只保留有效记录。"""
+    where = (
+        "is_worn = 0 "
+        "AND id NOT IN (SELECT DISTINCT outfit_id FROM feedback) "
+        "AND id NOT IN (SELECT DISTINCT outfit_id FROM wear_log WHERE outfit_id IS NOT NULL)"
+    )
+    params: tuple = ()
+    if keep_days > 0:
+        where += " AND created_at < datetime('now', 'localtime', ?)"
+        params = (f"-{int(keep_days)} day",)
+
+    stale_count = int(
+        conn.execute(f"SELECT COUNT(*) FROM outfits WHERE {where}", params).fetchone()[0]
+    )
+    if dry_run:
+        return {"stale_outfits": stale_count}
+
+    cur = conn.execute(f"DELETE FROM outfits WHERE {where}", params)
+    deleted = int(cur.rowcount or 0)
+    mx = int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM outfits").fetchone()[0])
+    conn.execute("UPDATE sqlite_sequence SET seq = ? WHERE name = 'outfits'", (mx,))
+    conn.commit()
+    return {"deleted_outfits": deleted, "max_id": mx}
 
 
 def apply_feedback(conn, outfit_id: int, gesture: str) -> dict:

@@ -37,6 +37,7 @@ _archive/
 __pycache__/
 *.pyc
 .venv/
+.runtime/
 venv/
 node_modules/
 *.log

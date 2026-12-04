@@ -188,9 +188,21 @@ async function render(page, run, op = {}) {
   const html = fs.readFileSync(path.join(ROOT, 'web', page), 'utf8');
   const api = fs.readFileSync(path.join(ROOT, 'web', 'js', 'api.js'), 'utf8');
 
-  // 取所有内联 <script>（带 src 的跳过 —— api.js 手动拼在前面）
-  const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)]
-    .map((m) => m[1]);
+  // 按文档顺序取所有内联 <script> 与抽离到 /static/js/pages/*.js 的页面脚本（api.js 手动拼在前面）
+  const blocks = [];
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const attrs = m[1] || '';
+    const srcMatch = attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+    if (srcMatch) {
+      const cleanSrc = srcMatch[1].split('?')[0];
+      if (cleanSrc.startsWith('/static/js/pages/')) {
+        const relPath = cleanSrc.replace(/^\/static\//, '');
+        blocks.push(fs.readFileSync(path.join(ROOT, 'web', relPath), 'utf8'));
+      }
+      continue;
+    }
+    blocks.push(m[2]);
+  }
 
   const code = api + '\n' + blocks.join('\n') + `
 ;globalThis.__probe = {

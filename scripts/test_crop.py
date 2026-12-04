@@ -228,9 +228,12 @@ def test_symbols() -> None:
     check(not missing and not unimported, "没有指向不存在符号的调用，也没有漏 import")
 
     print("\n  上传接口不许把裁剪包进裸 except（那正是它静默失效一版的原因）——")
-    upload_src = (ROOT / "app" / "main.py").read_text(encoding="utf-8")
+    upload_src = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted([ROOT / "app" / "main.py", *(ROOT / "app" / "routes").glob("*.py")])
+    )
     seg = upload_src[upload_src.find("async def api_upload"):]
-    seg = seg[:seg.find("async def api_vision", 10)] if "async def api_vision" in seg else seg
+    seg = seg[:seg.find("@router.", 10)] if "@router." in seg else seg
     check("imgs.strip_bands" in seg, "上传接口确实调用了 imgs.strip_bands")
     hard = re.search(r"strip_bands\([^)]*\)\s*\n\s*except", seg) is None
     check(hard, "strip_bands 没有被 try/except 包住")

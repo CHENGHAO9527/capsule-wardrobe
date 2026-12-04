@@ -51,7 +51,7 @@ SECRET_FILES = {
 }
 
 # 路径任一段命中即排除
-SKIP_PARTS = {"__pycache__", ".workbuddy", ".git", ".venv", "venv",
+SKIP_PARTS = {"__pycache__", ".workbuddy", ".git", ".venv", "venv", ".runtime",
               "node_modules", "data", "tools", "backups", "dist"}
 # 文件名/后缀命中即排除
 SKIP_SUFFIX = (".out.txt", ".pyc", ".log", ".genie")

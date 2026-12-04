@@ -33,10 +33,12 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
-from . import prefs
+from . import prefs, state
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "feel.json"
+_DEFAULT_CONFIG_PATH = CONFIG_PATH
+_STATE_KEY = "state:feel"
 
 # 每次反馈动多少度。0.5 是**故意小**的：
 # 一次体感说明不了太多，改大了会来回打摆子；连点两次才 1℃，用户能感知到。
@@ -49,17 +51,12 @@ FLAG_AT = 2
 
 def _read() -> dict:
     """任何失败都退回空 —— 这个值挂在"打开首页"这条路径上。"""
-    try:
-        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    raw = state.get_json(_STATE_KEY, CONFIG_PATH, _DEFAULT_CONFIG_PATH, {})
+    return raw if isinstance(raw, dict) else {}
 
 
 def _write(data: dict) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(
-        json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    state.set_json(_STATE_KEY, data, CONFIG_PATH, _DEFAULT_CONFIG_PATH, indent=1)
 
 
 def events() -> list[dict]:

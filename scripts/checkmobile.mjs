@@ -643,13 +643,19 @@ try {
     const rows = cards.map(c => {
       const w = c.querySelector('.wash');
       const d = c.querySelector('.dislike');
-      return { y: w ? Math.round(w.getBoundingClientRect().top) : null,
+      const wr = w ? w.getBoundingClientRect() : null;
+      const dr = d ? d.getBoundingClientRect() : null;
+      return { top: Math.round(c.getBoundingClientRect().top),
+               y: wr ? Math.round(wr.top) : null,
+               stacked: (wr && dr) ? (dr.top >= wr.bottom + 4) : false,
                meta: linesOf(c.querySelector('.oi-meta')),
-               // 「不喜欢」在 3 列窄卡里只有 ~50px，容易被裁成「不喜炊」
                dclip: d ? +(d.scrollWidth - d.clientWidth).toFixed(1) : null };
     });
-    const ys = rows.map(x => x.y).filter(v => v !== null);
-    return JSON.stringify({ ys, metas: rows.map(x => x.meta),
+    const firstTop = rows[0].top;
+    const row1 = rows.filter(x => Math.abs(x.top - firstTop) <= 4);
+    const ys = row1.map(x => x.y).filter(v => v !== null);
+    return JSON.stringify({ ys, metas: row1.map(x => x.meta),
+      stackedAll: rows.every(x => x.stacked),
       dclip: rows.map(x => x.dclip),
       spread: ys.length >= 2 ? Math.max(...ys) - Math.min(...ys) : -1 });
   })()`;
@@ -673,7 +679,7 @@ try {
     ok(AL_ok.metas.filter(n => n >= 2).length >= 1,
       `确实有一格的信息折成了两行（${AL_ok.metas.join('/')}）—— 否则下面那条是空真`);
     ok(AL_ok.spread <= 1, `行数不同也齐平（实测最大差 ${AL_ok.spread}px）`);
-    // 「不喜欢」是三个字，而 3 列窄卡一格只有 ~50px —— 被裁掉一个字就等于没这个功能
+    ok(AL_ok.stackedAll, '「洗了」与「不喜欢」上下分离排列（非左右并排）');
     ok(AL_ok.dclip.every(v => v === null || v <= 1),
       `「不喜欢」没有被裁字（scrollWidth−clientWidth = ${AL_ok.dclip.join('/')}）`);
 
@@ -705,7 +711,7 @@ try {
   await sleep(3000);
   const HID = await send('Runtime.evaluate', {
     expression: `(() => {
-      const ids = ['kitbar', 'anchorbar', 'kitsheet', 'avoided', 'laundry', 'mysets', 'timeline'];
+      const ids = ['kitbar', 'anchorbar', 'kitsheet', 'anchorsheet', 'avoided', 'laundry', 'mysets', 'timeline'];
       const bad = [];
       for (const id of ids) {
         const el = document.getElementById(id);

@@ -65,7 +65,7 @@ def _packable(rel: Path) -> bool:
     `closet.db.*` 一律不要：包里那份是**自洽的快照**，伴生的 `-wal/-shm/.bak-`
     跟着走没有用处，还原时还可能把快照带歪。
     """
-    if any(".bak-" in part or part == "__pycache__" for part in rel.parts):
+    if any(".bak-" in part or part in ("__pycache__", "photo-review", "photo-models") for part in rel.parts):
         return False
     if rel.name.startswith("closet.db."):
         return False
@@ -188,12 +188,12 @@ def _body(base: str, opener, trap: Path) -> None:
     else:
         _fail(f"包里有坏条目：{bad}")
 
-    # ⑤ 【回归】任何条目都不许带 .bak- —— 陷阱就是干这个的
-    leaked = sorted(n for n in names if ".bak-" in n)
+    # ⑤ 【回归】任何条目都不许带 .bak- / photo-review / photo-models
+    leaked = sorted(n for n in names if ".bak-" in n or "/photo-review/" in n or "/photo-models/" in n)
     if leaked:
-        _fail(f"旧备份漏进包了 {len(leaked)} 个，例如 {leaked[0]}")
+        _fail(f"非核心/旧备份目录漏进包了 {len(leaked)} 个，例如 {leaked[0]}")
     else:
-        _ok("包内没有任何 .bak- 条目（埋的陷阱被正确排除）")
+        _ok("包内没有任何 .bak- / photo-review / photo-models 条目")
 
     # ⑥ 【正面】现役图片一张都不能少
     real_imgs = {p.relative_to(db.DATA_DIR).as_posix()

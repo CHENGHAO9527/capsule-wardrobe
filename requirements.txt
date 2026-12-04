@@ -1,6 +1,7 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
 pillow>=10.0
+opencv-python-headless>=4.10
 python-multipart>=0.0.9
 
 # 手机访问二维码（scripts/phone_qr.py 用）。纯 Python 无额外依赖。

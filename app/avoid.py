@@ -20,8 +20,12 @@ import json
 from datetime import date
 from pathlib import Path
 
+from . import state
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 CONFIG_PATH = DATA_DIR / "avoid.json"
+_DEFAULT_CONFIG_PATH = CONFIG_PATH
+_STATE_KEY = "state:avoid"
 
 
 def _today() -> str:
@@ -30,18 +34,18 @@ def _today() -> str:
 
 def _read() -> dict:
     """任何失败都退回空 —— 这个值挂在"打开首页"这条路径上。"""
-    try:
-        raw = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    raw = state.get_json(_STATE_KEY, CONFIG_PATH, _DEFAULT_CONFIG_PATH, {})
+    return raw if isinstance(raw, dict) else {}
 
 
 def _write(ids: list[int]) -> None:
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(
-        json.dumps({"day": _today(), "ids": sorted(set(ids))},
-                   ensure_ascii=False, indent=1), encoding="utf-8")
+    state.set_json(
+        _STATE_KEY,
+        {"day": _today(), "ids": sorted(set(ids))},
+        CONFIG_PATH,
+        _DEFAULT_CONFIG_PATH,
+        indent=1,
+    )
 
 
 def ids() -> set[int]:

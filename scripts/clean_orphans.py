@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """清理无引用的图片文件。
 
-删除单品时不会连带删掉 data/images 里的三份图，用久了目录会堆积孤儿文件。
+按精确文件名检查 items 表的全部 5 个图片字段（img_raw / img_display / img_llm /
+img_mask / img_worn），避免误删 2.0 流程保留的原图或新生成展示图。
 
 **默认只报告，不动文件。** 要真删加 --apply。
 
@@ -18,13 +19,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import db  # noqa: E402
+from app import db, photo  # noqa: E402
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--apply", action="store_true", help="真的删除（默认只报告）")
     ap.add_argument("--db", default=str(ROOT / "data" / "closet.db"))
+    ap.add_argument("--min-age", type=int, default=0, help="仅清理超过多少秒未修改的文件（默认 0）")
     args = ap.parse_args()
 
     if Path(args.db) != db.DB_PATH:
@@ -35,39 +37,36 @@ def main() -> int:
         print("没有 data/images 目录")
         return 0
 
-    conn = db.get_conn()   # 不用裸 sqlite3.connect：它默认 foreign_keys=OFF，
-                           # 哪天这里加个写操作就会静默留下孤儿（apitest.py 栽过）
-    rows = conn.execute(
-        "SELECT id, name, img_display FROM items "
-        "WHERE img_display IS NOT NULL AND img_display <> ''"
-    ).fetchall()
-    conn.close()
+    conn = db.get_conn()
+    try:
+        refs = photo.referenced_image_names(conn)
+        files = sorted(p for p in img_dir.iterdir() if p.is_file())
+        res = photo.cleanup_orphan_images(
+            conn,
+            img_dir,
+            min_age_seconds=args.min_age,
+            dry_run=not args.apply,
+        )
+    finally:
+        conn.close()
 
-    referenced = {Path(r[2]).name.split("_")[0] for r in rows}
-    uids = {r[2].split("/")[-1].split("_")[0] for r in rows}
+    print(f"库里引用的图片文件数：{len(refs)}")
+    print(f"图片目录文件总数：{len(files)}，其中可安全清理的无引用文件：{res['orphan_count']}")
 
-    files = sorted(p for p in img_dir.iterdir() if p.is_file())
-    orphans = [p for p in files if p.name.split("_")[0] not in uids]
-
-    print(f"库里有图的单品：{len(rows)} 件（{len(referenced)} 个 uid）")
-    print(f"图片文件总数：{len(files)}，其中无引用：{len(orphans)}")
-
-    if not orphans:
+    if not res["orphan_count"]:
         print("干净。")
         return 0
 
     if not args.apply:
-        for p in orphans[:20]:
-            print(f"  待删 {p.name}  {p.stat().st_size // 1024} KB")
-        if len(orphans) > 20:
-            print(f"  …还有 {len(orphans) - 20} 个")
-        print("\n确认无误后加 --apply 真删。")
+        for name in res["files"]:
+            sz = (img_dir / name).stat().st_size // 1024
+            print(f"  待删 {name}  {sz} KB")
+        if res["orphan_count"] > len(res["files"]):
+            print(f"  …还有 {res['orphan_count'] - len(res['files'])} 个")
+        print(f"预计可释放 {res['orphan_bytes'] // 1024} KB。确认无误后加 --apply 真删。")
         return 0
 
-    total = sum(p.stat().st_size for p in orphans)
-    for p in orphans:
-        p.unlink()
-    print(f"已删除 {len(orphans)} 个文件，释放 {total // 1024} KB")
+    print(f"已删除 {res['deleted_count']} 个文件，释放 {res['freed_bytes'] // 1024} KB")
     return 0
 
 

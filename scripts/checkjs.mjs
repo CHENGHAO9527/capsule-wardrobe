@@ -42,9 +42,14 @@ let files = [];
 for (const f of readdirSync(WEB)) {
   if (f.endsWith(".html")) files.push(join(WEB, f));
 }
-for (const f of readdirSync(join(WEB, "js"))) {
-  if (f.endsWith(".js")) files.push(join(WEB, "js", f));
+function collectJs(dir) {
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, ent.name);
+    if (ent.isDirectory()) collectJs(p);
+    else if (ent.isFile() && ent.name.endsWith(".js")) files.push(p);
+  }
 }
+collectJs(join(WEB, "js"));
 
 let bad = 0;
 let checked = 0;

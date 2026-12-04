@@ -35,8 +35,11 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from . import state
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-CONFIG_PATH = DATA_DIR / "weather.json"
+_DEFAULT_CONFIG_PATH = DATA_DIR / "weather.json"
+CONFIG_PATH = _DEFAULT_CONFIG_PATH
 
 GEO_URL = "https://geocoding-api.open-meteo.com/v1/search"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
@@ -122,19 +125,12 @@ def dress_temp(tmin, tmax, bias: str = "avg"):
 # ══════════════════════════════════════════════
 
 def _read() -> dict:
-    if not CONFIG_PATH.exists():
-        return {}
-    try:
-        d = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
-    except (OSError, ValueError):
-        return {}
+    val = state.get_json("state:weather", CONFIG_PATH, _DEFAULT_CONFIG_PATH, default={})
+    return val if isinstance(val, dict) else {}
 
 
 def _write(data: dict) -> None:
-    CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2),
-                           encoding="utf-8")
+    state.set_json("state:weather", data, CONFIG_PATH, _DEFAULT_CONFIG_PATH, indent=2)
 
 
 def load_config() -> dict:
